@@ -1,0 +1,18 @@
+# How git stores and shows every project's text files. A project's own entries go in a .gitattributes of the folder
+# they concern.
+
+# Every text file is stored, and checked out on every machine, with LF line endings, whatever the machine's git
+# settings: Git for Windows's core.autocrlf, for one, would check files out with CRLF line endings. git tells text
+# files from binary ones by their content.
+* text=auto eol=lf
+
+# cmd.exe can misread a batch file whose lines end with LF alone, at a label or a jump.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# In a diff, each hunk's header names the section or the definition that encloses it, by git's built-in patterns.
+# Scala has no such pattern.
+*.md diff=markdown
+*.py diff=python
+*.java diff=java
+*.tex diff=tex

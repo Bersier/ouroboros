@@ -1,0 +1,59 @@
+# The settings of the tools that check PROJECT's Python code, the shared tools included, written by ouroboros.Sync
+# init and then the project's own. They check the rules of CONVENTIONS.md, "Python": ruff formats the code and lints
+# it, its rules ANN requiring every annotation, and pyright checks the annotations' types in its strictest mode. The
+# project's packages go in dependencies.
+
+[project]
+name = "PROJECT"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pre-commit",
+    "pyright",
+    "pytest",
+    "ruff",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py315"
+
+[tool.ruff.lint]
+# E, W and F: errors and warnings of style and logic; I: the order of imports; B: likely bugs; UP: syntax of the
+# Python version targeted; ANN: annotations on every definition; SIM: simpler forms of a construct; PL: pylint's rules,
+# but for PLR2004, which flags every literal number compared with, such as an HTTP status; ARG: unused arguments.
+select = ["E", "W", "F", "I", "B", "UP", "ANN", "SIM", "PL", "ARG"]
+ignore = ["PLR2004"]
+
+[tool.pyright]
+pythonVersion = "3.15"
+typeCheckingMode = "strict"
+# Pyright's default exclusions, and ignore/, which Lalima does not read (AGENTS.core.md §8).
+exclude = ["ignore", "**/__pycache__", "**/.*"]
+
+[tool.pytest.ini_options]
+# Every warning that a test raises, a deprecation among them, fails the test.
+filterwarnings = ["error"]
+# ignore/, which Lalima does not read, holds no test to collect.
+addopts = "--ignore=ignore"
+
+[tool.mutmut]
+# What mutation.py has mutmut do at each cleanup: test, by mutation, the tests of the project's own Python code.
+# The code that mutmut mutates, each a file or a folder, such as "extract.py"; the shared tools are left out, being
+# Ouroboros's. While the list is empty, the cleanup skips the task.
+source_paths = []
+# The other files that the tests of that code need beside it, such as the package `ouroboros` of the shared tools,
+# "ouroboros", when the code imports one; mutmut copies tests/ and this file itself.
+also_copy = []
+# mutmut's folder of mutants and results, hidden, so that pyright and pytest skip it; .gitignore lists it.
+mutants_dir = ".mutants"
+
+[tool.ouroboros]
+# The project's records: the files that it keeps as they are, which prose.py and the code checks do not read. A record
+# is text written elsewhere, such as the transcript of a conversation, or frozen code, such as the code that a port is
+# to replace (CONVENTIONS.md, "All code", "Frozen code"). Each is a glob pattern of a whole path from the
+# repository's root, such as "conversations/*/original.md", where `**` stands for any number of folders.
+records = []

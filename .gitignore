@@ -1,0 +1,46 @@
+# What git leaves out. An entry for one folder goes in a .gitignore of that folder.
+
+# Build output: sbt, build.py, and other tools
+target/
+project/project/
+project/target/
+.bsp/
+/out/
+build/
+dist/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.mypy_cache/
+.pytest_cache/
+.pyright/
+.ruff_cache/
+.mutants/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Secrets and local settings
+.env
+.claude/settings.local.json
+/.claude/worktrees/
+
+# Editors
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+
+# Operating systems
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Copies of external sources, scratch files, and generated files
+external_sources/
+temp/
+generated/

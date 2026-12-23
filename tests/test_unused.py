@@ -1,0 +1,103 @@
+"""Checks unused.py: the judgments whose finding is gone, the glossary terms that no other file has, and the proposals
+and references that no file names."""
+
+from __future__ import annotations
+
+import unittest
+
+from ouroboros import common, unused
+from tests.scratch import outcome, repository
+
+LONG = " ".join(["word"] * 90)
+"""A passage of 449 characters, which prose.py lists at a cleanup."""
+
+GLOSSARY = (
+    "# Glossary\n\n## stamp\n\nThe first line of a copy.\n\n## round of review\n\nA review.\n\n## M, R\n\nThe agents.\n"
+)
+
+
+class UnusedTest(unittest.TestCase):
+    """One test per kind of thing listed."""
+
+    def test_dead_judgments(self) -> None:
+        """A judgment is listed, with its tool, its hash and its reason, once no finding of its tool has its hash, as
+        when its text has changed; one that a finding has is not, nor one of names.py or of the scanner. The judgments
+        of mutation.py are left out with a notice, where no run has left results, and without one where it has none."""
+        body = "def f() -> None:\n" + "    pass\n" * 16
+        cast = "val a = x.asInstanceOf[Int] // tested"
+        docstring = "One case, narrowed."
+        scala = f"object A extends B:\n  {cast}\n  /** {docstring} */\n  override def f: Int = 1\n"
+        term = common.digest("stamp")
+        live = {
+            "prose.py": [common.digest(LONG), term],
+            "conventions.py": [common.exact_digest(body.rstrip("\n")), common.digest(cast)],
+            "docstrings.py": [common.digest(docstring)],
+        }
+        gone = "0123456789ab"
+        lines = [f"- {tool} {key}: kept" for tool, keys in live.items() for key in keys]
+        lines += [f"- {tool} {gone}: a reason" for tool in (*live, "duplicates.py", "names.py", "a.Scanner")]
+        judged = "\n".join(["# JUDGED", "", "*The findings.*", "", *lines, ""])
+        files = {
+            "a.md": LONG + "\n",
+            "b.py": body,
+            "c.scala": scala,
+            "docs/glossary.md": GLOSSARY,
+            common.JUDGED: judged,
+        }
+        with repository(files) as root:
+            found = outcome(lambda: unused.dead_judgments(root, unused.current_hashes(root)))
+            expected = [
+                f"{common.JUDGED}: {tool} {gone}, whose finding is gone: a reason" for tool in (*live, "duplicates.py")
+            ]
+            self.assertEqual(sorted(str(line) for line in found.result), sorted(expected))  # type: ignore[union-attr]
+            self.assertEqual(found.printed, "")
+            (root / common.JUDGED).write_text(f"- mutation.py {gone}: a reason\n", newline="\n")
+            again = outcome(lambda: unused.dead_judgments(root, unused.current_hashes(root)))
+            self.assertEqual(again.result, [])
+            self.assertIn("mutation.py has no run here", again.printed)
+
+    def test_terms(self) -> None:
+        """A glossary's term is listed when no other text has it, singular or plural, the proposals aside; a term of
+        several words counts as used where its part before `of` is, and a copy of the shared glossary is not read."""
+        used = {
+            "docs/glossary.md": GLOSSARY,
+            "a.md": "Two stamps, a round, and M.\n",
+            "proposals/open/x.md": "R is here.\n",
+        }
+        self.assertEqual(unused.unused_terms(used), ['docs/glossary.md: the term "R", which no other file has'])
+        shared = "<!-- copy of ouroboros's x.md; edit it there. sha256:0123456789abcdef -->\n" + GLOSSARY
+        self.assertEqual(unused.unused_terms({"ouroproject.glossary.md": shared}), [])
+
+    def test_files(self) -> None:
+        """A proposal is listed when only the index and other proposals name it, and a reference when only the index
+        does; a name inside a longer one, as `x.md` in `ax.md`, is no mention."""
+        texts = {
+            "proposals/index.md": "x.md y.md z.md",
+            "proposals/open/x.md": "See y.md.",
+            "proposals/shelved/y.md": "See ax.md.",
+            "proposals/shelved/z.py": "",
+            "references/index.md": "a.md b.md",
+            "references/a.md": "A.",
+            "references/b.md": "B.",
+            "docs/c.md": "See proposals/open/x.md, x.md5 and references/a.md.",
+        }
+        expected = [
+            "proposals/shelved/y.md, which no file names but the index and proposals",
+            "references/b.md, which no file names but the index",
+        ]
+        self.assertEqual(unused.unnamed_files(texts), expected)
+
+    def test_main(self) -> None:
+        """The run prints each thing found, then their number, and fails if there is any."""
+        with repository({"a.md": "# A\n\n*Its role.*\n"}) as root:
+            self.assertEqual(outcome(lambda: unused.main([str(root)])).result, 0)
+            (root / "references").mkdir()
+            (root / "references/b.md").write_text("# B\n", newline="\n")
+            run = outcome(lambda: unused.main([str(root)]))
+        self.assertEqual(run.result, 1)
+        listed = ["Unused: references/b.md, which no file names but the index", "Unused: 1 things that nothing uses"]
+        self.assertEqual(run.printed.splitlines(), listed)
+
+
+if __name__ == "__main__":
+    unittest.main()

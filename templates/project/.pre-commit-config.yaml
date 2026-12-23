@@ -1,0 +1,94 @@
+# The hooks that check the project's files and code before every commit, written by ouroboros.Sync init and then the
+# project's own. Each hook is of language python: pre-commit installs its tool, at the pinned version, in an environment
+# of its own, so a hook works whichever environment the commit is made from. `pre-commit install` turns the hooks on in
+# a clone. hygiene.py runs at every commit; the other hooks only when a commit touches what they check: the Scala
+# checks, which compile the code, when it touches the Scala code or its build, and the Python hooks when it touches a
+# Python file, such as the shared tools.
+
+# No hook reads or rewrites ignore/, which Lalima does not read (AGENTS.core.md §8): this line keeps it from the hooks
+# that take file names, pyproject.toml keeps it from pyright and pytest, and the shared tools skip it themselves. What
+# .gitignore lists, such as target/, never reaches a hook, since pre-commit passes only the files that git tracks.
+exclude: ^ignore/
+
+repos:
+  - repo: local
+    hooks:
+      - id: hygiene
+        name: hygiene.py
+        entry: python -m ouroboros.hygiene --commit
+        language: python
+        pass_filenames: false
+        always_run: true
+      - id: scala-checks
+        name: build.py check
+        entry: python -m ouroboros.build check
+        language: python
+        files: (\.scala|\.sbt|build\.py|build\.properties)$
+        pass_filenames: false
+      - id: duplicates
+        name: duplicates.py
+        entry: python -m ouroboros.duplicates
+        language: python
+        types_or: [python, scala, java, javascript, ts, shell]
+        pass_filenames: false
+      - id: docstrings
+        name: docstrings.py
+        entry: python -m ouroboros.docstrings
+        language: python
+        types: [python]
+        pass_filenames: false
+      - id: conventions
+        name: conventions.py
+        entry: python -m ouroboros.conventions
+        language: python
+        types: [python]
+        pass_filenames: false
+      - id: codespell
+        name: codespell
+        # The hook only turns British spellings into American ones. codespell's dictionaries of other misspellings are
+        # left out, since they would rewrite correct terms, such as "intensional" into "intentional".
+        # Director's text is committed as Director wrote it: the hook skips Director's message, DIRECTOR_ANSWER.md,
+        # and each note of Director's in another file, from `<|` to `|>`, over several lines if need be. It skips
+        # worklog.md too, whose past lines are never rewritten. The British spellings that name another thing than
+        # their American forms do in technical American English stay: "dialogue", "programme" and "analogue".
+        # A line keeps the British spellings that an HTML comment at its end names in lower case, such as one in a
+        # quoted title: `<!-- codespell:ignore word,other -->`. A project keeps the words that its pyproject.toml lists
+        # under `[tool.codespell]`, as `ignore-words-list = "word,other"`.
+        entry: codespell --builtin en-GB_to_en-US --ignore-words-list dialogue,programme,analogue --write-changes
+        args: [--ignore-multiline-regex, '<\|.*?\|>']
+        language: python
+        additional_dependencies: [codespell==2.4.3]
+        types: [text]
+        exclude: ^(DIRECTOR_ANSWER|lalima/worklog)\.md$
+      - id: ruff-format
+        name: ruff format
+        entry: ruff format
+        language: python
+        additional_dependencies: [ruff==0.17.8]
+        types: [python]
+      - id: ruff-lint
+        name: ruff check
+        entry: ruff check
+        language: python
+        additional_dependencies: [ruff==0.17.8]
+        types: [python]
+      - id: pyright
+        name: pyright
+        entry: pyright
+        language: python
+        additional_dependencies: [pyright==1.1.414]
+        types: [python]
+        pass_filenames: false
+      - id: pytest
+        name: pytest
+        # A project with no test yet passes: pytest's code for no test found is read as success. Where tests/ holds 4
+        # files of tests or more, the tests run in several processes at once, by pytest-xdist's `-n auto`. Starting
+        # those processes takes 4 to 8 seconds, more than they save where the tests are few. The count of files stands
+        # in for the tests' length, a choice of convenience that separated, in Director's projects, those that gain from
+        # those that lose. The option is in this command, not in pyproject.toml, so that mutmut's own runs of pytest stay
+        # in one process.
+        entry: python -c "import pathlib, sys, pytest; many = len(list(pathlib.Path('tests').glob('test_*.py'))) >= 4; code = pytest.main(['-n', 'auto'] if many else []); sys.exit(0 if code == pytest.ExitCode.NO_TESTS_COLLECTED else code)"
+        language: python
+        additional_dependencies: [pytest==9.2.0, pytest-xdist==3.9.0]
+        types: [python]
+        pass_filenames: false

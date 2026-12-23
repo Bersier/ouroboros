@@ -1,0 +1,3 @@
+# JUDGED — findings judged acceptable
+
+*The findings of the tools' listings, by prose.py, duplicates.py, docstrings.py, conventions.py, the scanner `ouroboros.ConventionsCheck` and mutation.py, judged acceptable, at a cleanup or, for a glossary term that prose.py's listing names and that reads in its plain sense, at a review pass, one line each: the tool, the hash that the tool prints for the finding, and the reason. The tools leave a listed finding out until its text changes, a mutant's text being its function's, followed by the mutant; a line whose finding is gone, which unused.py lists, may be deleted. The line of names.py names the commit whose names a cleanup judged.*

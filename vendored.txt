@@ -1,0 +1,40 @@
+# The files that Ouroboros shares with the projects, one per line: its group, then its path, which is the same in
+# Ouroboros and in every project that receives the group, unless a third path names the copy's path in a project. The
+# shared Scala files are Ouroboros's product, so in src/main here, but part of a project's checks, so in src/test
+# there. The license of these files is at the root here, but in ouroboros/ there, since a project may have a license
+# of its own. A project receives a group whole (AGENTS.core.md, "Vendored files").
+core lalima/AGENTS.core.md
+core lalima/AGENTS.recurring.md
+core lalima/AGENTS.paired.md
+core lalima/AGENTS.independent.md
+core ouroproject.glossary.md
+core lalima/CONVENTIONS.md
+core lalima/CLAUDISMS.md
+core lalima/COLD_READ.md
+core .gitignore
+core .gitattributes
+core .editorconfig
+core LICENSE ouroboros/LICENSE
+core ouroboros/__init__.py
+core ouroboros/common.py
+core ouroboros/hygiene.py
+core ouroboros/prose.py
+core ouroboros/edit.py
+core ouroboros/turn.py
+core ouroboros/public.py
+core ouroboros/review.py
+core ouroboros/duplicates.py
+core ouroboros/docstrings.py
+core ouroboros/conventions.py
+core ouroboros/mutation.py
+core ouroboros/names.py
+core ouroboros/unused.py
+core ouroboros/versions.py
+claude CLAUDE.md
+claude ouroboros/session.py
+scala ouroboros/build.py
+scala checks.sbt
+scala src/main/scala/ouroboros/failures.scala src/test/scala/ouroboros/failures.scala
+scala src/main/scala/ouroboros/conventionsCheck.scala src/test/scala/ouroboros/conventionsCheck.scala
+scala src/main/scala/ouroboros/laws.scala src/test/scala/ouroboros/laws.scala
+scala src/main/scala/ouroboros/overrideCheck.scala src/test/scala/ouroboros/overrideCheck.scala

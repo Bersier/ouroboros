@@ -1,0 +1,30 @@
+# The settings that an editor applies to every project's files, as they are written, before git sees them: the same
+# line endings as the .gitattributes gives, the final newline that hygiene.py requires, the longest line that
+# CONVENTIONS.md allows, and the indentation of the projects' code. IntelliJ reads this file by itself, and VS Code
+# with the EditorConfig extension.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+# cmd.exe can misread a batch file whose lines end with LF alone, at a label or a jump.
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[*.{py,scala,java}]
+max_line_length = 120
+
+[*.py]
+indent_style = space
+indent_size = 4
+
+[*.scala]
+indent_style = space
+indent_size = 2
+
+# In Markdown, two spaces at a line's end mark a line break.
+[*.md]
+trim_trailing_whitespace = false
