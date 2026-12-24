@@ -1,5 +1,5 @@
-"""Checks unused.py: the judgments whose finding is gone, the glossary terms that no other file has, and the proposals
-and references that no file names."""
+"""Checks unused.py: the judgments whose finding is gone, the glossary entries to question, and the proposals and
+references that no file names."""
 
 from __future__ import annotations
 
@@ -57,16 +57,25 @@ class UnusedTest(unittest.TestCase):
             self.assertIn("mutation.py has no run here", again.printed)
 
     def test_terms(self) -> None:
-        """A glossary's term is listed when no other text has it, singular or plural, the proposals aside; a term of
-        several words counts as used where its part before `of` is, and a copy of the shared glossary is not read."""
-        used = {
+        """A glossary's entry is listed when its term is a single word in lower case, however many texts have it, and
+        when fewer than three other texts have its term, singular or plural, the proposals and the bookkeeping aside.
+        A term of several words counts as used where its part before `of` is, and a copy of the shared glossary is
+        not read."""
+        texts = {
             "docs/glossary.md": GLOSSARY,
             "a.md": "Two stamps, a round, and M.\n",
+            "b.md": "The stamp, two rounds, M and R.\n",
+            "c.py": "# The stamp, a round of review, and M.\n",
             "proposals/open/x.md": "R is here.\n",
+            common.STATE: "R is here too.\n",
         }
-        self.assertEqual(unused.unused_terms(used), ['docs/glossary.md: the term "R", which no other file has'])
+        expected = [
+            'docs/glossary.md: the term "stamp", a single word',
+            'docs/glossary.md: the term "R", in fewer than 3 other files: 1',
+        ]
+        self.assertEqual(unused.doubtful_entries(texts), expected)
         shared = "<!-- copy of ouroboros's x.md; edit it there. sha256:0123456789abcdef -->\n" + GLOSSARY
-        self.assertEqual(unused.unused_terms({"ouroproject.glossary.md": shared}), [])
+        self.assertEqual(unused.doubtful_entries({"ouroproject.glossary.md": shared}), [])
 
     def test_files(self) -> None:
         """A proposal is listed when only the index and other proposals name it, and a reference when only the index

@@ -12,15 +12,16 @@
 1. Director's message, DIRECTOR_ANSWER.md;
 2. each of Director's inline notes in the other files that git tracks or would track, with its file and the line
    where it opens;
-3. in Ouroboros, the repository that holds vendored.txt, the items that each ouroproject lists in the CHECKPOINT.md
-   of its last commit under "Awaiting Ouroboros", the changes that its sessions need in Ouroboros's shared files; an
-   ouroproject is a repository of Ouroboros's folder of repositories that holds ouroboros.txt, a public ouroproject's
-   being its private repository (common.repositories_holding);
-4. in an ouroproject with Ouroboros beside it, under "From Ouroboros", the instructions that Ouroboros's session left
-   for the project's Lalima (AGENTS.core.md §3). They are the items under "For the ouroprojects" in the CHECKPOINT.md
-   of Ouroboros's last commit that open with the name of the project's folder and a colon, as in "- newproject:
-   Delete what repeats the core."; a public ouroproject's folder is the one that holds both of its repositories. In
-   Ouroboros, an instruction that names no ouroproject beside it gets a notice, since no start prints it;
+3. what the other projects ask of this one: the items that each lists in the CHECKPOINT.md of its last commit under
+   "Awaiting" and this project's name, as under "Awaiting Ouroboros" the changes that its sessions need in the shared
+   files. The projects are those of the folder of repositories: Ouroboros, the repository that holds vendored.txt,
+   and the ouroprojects, those that hold ouroboros.txt, a public ouroproject's being its private repository
+   (common.repositories_holding). A project's name is its folder's, whatever the case of its letters, and a public
+   ouroproject's folder is the one that holds both of its repositories;
+4. under "From" and each other project's name, the instructions that its session left for this project's Lalima
+   (AGENTS.core.md §3). They are the items under "For the ouroprojects" in the CHECKPOINT.md of its last commit that
+   open with the name of this project's folder and a colon, as in "- newproject: Delete what repeats the core.". An
+   instruction of this project's own that names no project beside it gets a notice, since no start prints it;
 5. at a turn whose step-back is due, the cold read's counts since the last step-back: the sentences from the one that
    opens with "Cold read:" to the line's end, or to the turn's cost, which opens with "Cost:", in each line that
    worklog.md gained since the commit that last reset the step-back's count. The
@@ -80,13 +81,12 @@ After a sub-turn, `end` commits even when nothing changed, so that the turn's la
 `cleanup`, from the repository's root, prints in one run the listings of a cleanup of the whole project
 (AGENTS.recurring.md, "1. The cleanup"), in the order of its passes: those of `unused.py`, `hygiene.py --frozen`,
 `duplicates.py --strict`, `conventions.py --long`, in a project with build.py and build.sbt the scanner's
-`ouroboros.ConventionsCheck --long`, then `names.py`, `versions.py`, `prose.py --all`, `docstrings.py --overrides`
-and `conventions.py --casts`, then what codespell's hook prints when run over every file. That hook rewrites what it
-corrects, as at a commit; the run
-changes no other tracked file, and commits nothing. mutation.py is left out: Lalima runs it on its own once the code
-is cleaned up, so that it tests the cleaned code. A summary comes first, each listing's number of lines and its
-command's exit status, so that Lalima sees when its shell has cut a listing short; the listings follow, each under
-its name.
+`ouroboros.ConventionsCheck --long`, then `names.py`, `versions.py`, `prose.py --all`, `docstrings.py --overrides`,
+`conventions.py --casts` and `conventions.py --numbers`, then what codespell's hook prints when run over every file.
+That hook rewrites what it corrects, as at a commit; the run changes no other tracked file, and commits nothing.
+mutation.py is left out: Lalima runs it on its own once the code is cleaned up, so that it tests the cleaned code. A
+summary comes first, each listing's number of lines and its command's exit status, so that Lalima sees when its shell
+has cut a listing short; the listings follow, each under its name.
 
 `cold-read`, from the repository's root, prints the brief of the cold read's round ROUND, a number, as
 lalima/COLD_READ.md gives it: the text under its heading "The task", then that under the round's own heading, which
@@ -262,6 +262,7 @@ TOOL_LISTINGS = (
     ("prose.py", "--all"),
     ("docstrings.py", "--overrides"),
     ("conventions.py", "--casts"),
+    ("conventions.py", "--numbers"),
 )
 """The shared tools that list for a cleanup (AGENTS.recurring.md, "1. The cleanup"), each followed by its flags, in
 the order of the cleanup's passes. mutation.py is not among them, since it runs once the code is cleaned up."""
@@ -592,17 +593,15 @@ def notes(root: pathlib.Path) -> list[str]:
     return found
 
 
-AWAITING = "Awaiting Ouroboros"
-"""The heading of a project's CHECKPOINT.md over what its sessions need from Ouroboros."""
-
 FOR_PROJECTS = "For the ouroprojects"
-"""The heading of Ouroboros's CHECKPOINT.md over the instructions that its session leaves for the ouroprojects."""
+"""The heading of a project's CHECKPOINT.md over the instructions that its session leaves for other projects."""
 
 
 def section(text: str, heading: str) -> str:
-    """The section of the Markdown `text` under the second-level `heading`, up to the next heading of that level,
-    without the blanks around it; empty if `text` has no such heading."""
-    found = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
+    """The section of the Markdown `text` under the second-level `heading`, whatever the case of its letters, up to
+    the next heading of that level, without the blanks around it; empty if `text` has no such heading."""
+    flags = re.MULTILINE | re.DOTALL | re.IGNORECASE
+    found = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", text, flags)
     return found.group(1).strip() if found else ""
 
 
@@ -645,81 +644,84 @@ def cold_read(root: pathlib.Path, number: int) -> int:
     return 0
 
 
-def ouroprojects(root: pathlib.Path) -> list[pathlib.Path]:
-    """The ouroprojects beside the Ouroboros at `root`, each by its repository: those of its folder of repositories
-    that hold ouroboros.txt, a public ouroproject by its private repository, in the order of their names."""
-    return common.repositories_holding(common.repositories(root), "ouroboros.txt")
+MEMBERS = ("vendored.txt", "ouroboros.txt")
+"""The files that mark the projects that leave each other requests and instructions: Ouroboros holds the first, and
+each ouroproject the second."""
+
+
+def projects_beside(root: pathlib.Path) -> list[pathlib.Path]:
+    """The other projects of the folder of repositories that holds the one at `root`, each by its repository: Ouroboros,
+    then the ouroprojects, a public ouroproject by its private repository, in the order of their names. None where
+    `root` is neither, or where no other is beside it, as in a cloud session."""
+    if not any((root / mark).is_file() for mark in MEMBERS):
+        return []
+    folder = common.repositories(root)
+    found = [repository for mark in MEMBERS for repository in common.repositories_holding(folder, mark)]
+    return [repository for repository in found if common.full_project(repository) != common.full_project(root)]
 
 
 def project_name(root: pathlib.Path) -> str:
-    """The name of the project whose repository is at `root`, by which Ouroboros's instructions name it: that of its
-    project's folder, which for a public ouroproject holds both of its repositories."""
-    return common.full_project(root).name
+    """The name of the project whose repository is at `root`, by which the other projects name it: Ouroboros, whatever
+    its folder, for the repository that holds vendored.txt, and otherwise the name of the project's folder, which for
+    a public ouroproject holds both of its repositories."""
+    return "Ouroboros" if (root / MEMBERS[0]).is_file() else common.full_project(root).name
 
 
 def requests(root: pathlib.Path) -> list[str]:
-    """In Ouroboros, the repository at `root` that holds vendored.txt, each ouroproject's items under "Awaiting
-    Ouroboros", after the project's name, read from the CHECKPOINT.md of the project's last commit, so that an item
-    reaches Ouroboros once the project's turn has committed it. Elsewhere, and for a project whose section is empty
-    or missing, nothing."""
-    if not (root / "vendored.txt").is_file():
-        return []
-    found: list[str] = []
-    for folder in ouroprojects(root):
-        items = section(common.committed_agent_file(folder, "HEAD", common.CHECKPOINT), AWAITING)
-        if items:
-            found.append(f"{project_name(folder)}:\n{items}")
-    return found
+    """What each other project asks of the one whose repository is at `root`, after the other's name: its items under
+    "Awaiting" and the name of the project at `root`, read from the CHECKPOINT.md of its last commit, so that an item
+    is read once the other project's turn has committed it. A project whose section is empty or missing gives none."""
+    asked = {
+        project_name(other): section(
+            common.committed_agent_file(other, "HEAD", common.CHECKPOINT),
+            f"Awaiting {project_name(root)}",
+        )
+        for other in projects_beside(root)
+    }
+    return [f"{name}:\n{items}" for name, items in asked.items() if items]
 
 
 @dataclass(frozen=True, slots=True)
 class Instruction:
-    """An instruction that Ouroboros's session leaves for an ouroproject's Lalima (AGENTS.core.md §3): the `project`,
-    by its folder's name, and the instruction's `text`, with the items nested under it."""
+    """An instruction that a project's session leaves for another project's Lalima (AGENTS.core.md §3): the `project`
+    that it is for, by its name, and the instruction's `text`, with the items nested under it."""
 
     project: str
     text: str
 
 
 INSTRUCTION = re.compile(r"^- (\S+?): (.*?)(?=^- |\Z)", re.MULTILINE | re.DOTALL)
-"""An instruction for an ouroproject, an item of Ouroboros's CHECKPOINT.md that opens with the project's folder and a
-colon: the folder the first group, and the second the instruction's text, up to the next item of the first level."""
+"""An instruction for another project, an item of a CHECKPOINT.md that opens with the project's name and a colon: the
+name the first group, and the second the instruction's text, up to the next item of the first level."""
 
 
 def instructions_left(text: str) -> list[Instruction]:
-    """The instructions that an Ouroboros whose CHECKPOINT.md is `text` leaves for the ouroprojects, in the file's
-    order."""
+    """The instructions that a project whose CHECKPOINT.md is `text` leaves for others, in the file's order."""
     return [Instruction(found[1], found[2].strip()) for found in INSTRUCTION.finditer(section(text, FOR_PROJECTS))]
 
 
-def ouroboros_beside(root: pathlib.Path) -> pathlib.Path | None:
-    """The Ouroboros beside the ouroproject at `root`: the repository of its folder of repositories that holds
-    vendored.txt. None where `root` is no ouroproject, holding no ouroboros.txt, or where no such repository is beside
-    it, as in a cloud session."""
-    if not (root / "ouroboros.txt").is_file():
-        return None
-    return next(iter(common.repositories_holding(common.repositories(root), "vendored.txt")), None)
-
-
-def instructions_for(root: pathlib.Path) -> list[str] | None:
-    """The instructions that Ouroboros leaves for the ouroproject at `root`, named by its folder whatever the case of
-    its letters: those of the CHECKPOINT.md of Ouroboros's last commit, so that an instruction that Ouroboros's
-    session is still writing is not read. None where no Ouroboros is beside the project."""
-    source = ouroboros_beside(root)
-    if source is None:
-        return None
+def instructions_for(root: pathlib.Path) -> dict[str, list[str]]:
+    """The instructions that the other projects leave for the one whose repository is at `root`, by the name of the
+    project that leaves them: those of the CHECKPOINT.md of its last commit, so that an instruction still being
+    written is not read. A project that leaves none is left out, but for Ouroboros, whose empty list tells a start
+    that could read its instructions from one that could not, as in a cloud session."""
     name = project_name(root).casefold()
-    left = instructions_left(common.committed_agent_file(source, "HEAD", common.CHECKPOINT))
-    return [instruction.text for instruction in left if instruction.project.casefold() == name]
+    found: dict[str, list[str]] = {}
+    for other in projects_beside(root):
+        left = instructions_left(common.committed_agent_file(other, "HEAD", common.CHECKPOINT))
+        mine = [instruction.text for instruction in left if instruction.project.casefold() == name]
+        if mine or (other / MEMBERS[0]).is_file():
+            found[project_name(other)] = mine
+    return found
 
 
 def strays(root: pathlib.Path) -> list[str]:
-    """In the Ouroboros at `root`, a notice for each instruction of its CHECKPOINT.md that names no ouroproject beside
-    it, which no project's start would print; none where no ouroproject is beside it, as in a cloud session."""
-    names = {project_name(folder).casefold() for folder in ouroprojects(root)}
+    """A notice for each instruction of the CHECKPOINT.md of the repository at `root` that names no project beside it,
+    which no start would print; none where no project is beside it, as in a cloud session."""
+    names = {project_name(other).casefold() for other in projects_beside(root)}
     left = instructions_left(checkpoint_text(root)) if names else []
     return [
-        f"turn.py: an instruction is left for {instruction.project}, which is no ouroproject beside Ouroboros"
+        f"turn.py: an instruction is left for {instruction.project}, which is no project beside this one"
         for instruction in left
         if instruction.project.casefold() not in names
     ]
@@ -730,11 +732,13 @@ def start(root: pathlib.Path) -> int:
     message = root / "DIRECTOR_ANSWER.md"
     print(hygiene.text_of(message) if message.is_file() else "turn.py: no DIRECTOR_ANSWER.md")
     print("Inline notes:", *(notes(root) or ["none"]), sep="\n")
-    if (root / "vendored.txt").is_file():
-        print("Awaiting Ouroboros:", *(requests(root) or ["none"]), *strays(root), sep="\n")
-    left = instructions_for(root)
-    if left is not None:
-        print("From Ouroboros:", *([f"- {instruction}" for instruction in left] or ["none"]), sep="\n")
+    asked = requests(root)
+    if asked or (root / MEMBERS[0]).is_file():
+        print(f"Awaiting {project_name(root)}:", *(asked or ["none"]), sep="\n")
+    for source, left in instructions_for(root).items():
+        print(f"From {source}:", *([f"- {instruction}" for instruction in left] or ["none"]), sep="\n")
+    for notice in strays(root):
+        print(notice)
     if step_back_due(counts_in(checkpoint_text(root))):
         counts = cold_reads_since(root, last_step_back(root))
         print("The cold read's counts since the last step-back:", *(counts or ["none"]), sep="\n")

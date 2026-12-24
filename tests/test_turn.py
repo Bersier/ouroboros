@@ -569,10 +569,9 @@ class TurnTest(unittest.TestCase):
             self.assertEqual(turn.notes(root), expected)
 
     def test_start(self) -> None:
-        """The start prints Director's message, then the inline notes under a heading, and, in Ouroboros, under
-        another, each ouroproject's requests after its name, then a notice for each instruction left for no
-        ouroproject; it
-        returns 0. Without a message, it names the file that it lacks."""
+        """The start prints Director's message, then the inline notes under a heading, and, under another, each other
+        project's requests after its name, then a notice for each instruction left for no project; it returns 0.
+        Without a message, it names the file that it lacks."""
         files = {
             "ouroboros/vendored.txt": "core a.md\n",
             "ouroboros/DIRECTOR_ANSWER.md": "Go on.\n",
@@ -740,9 +739,10 @@ class TurnTest(unittest.TestCase):
             self.assertTrue(listings.endswith(program))
 
     def test_requests(self) -> None:
-        """In Ouroboros, each ouroproject's items under "Awaiting Ouroboros" in its last commit are listed after its
-        name, an item not yet committed left out; a sibling that is no ouroproject, an empty section, a missing one,
-        an ouroproject without a CHECKPOINT.md, and a repository other than Ouroboros give none."""
+        """Each other project's items under "Awaiting" and a project's name in its last commit are listed for that
+        project after the other's name, whatever the case of the name's letters, an item not yet committed left out; a
+        sibling that is no ouroproject, an empty section, a missing one and an ouroproject without a CHECKPOINT.md
+        give none. An ouroproject's start prints them under that heading, and no heading where there is none."""
         checkpoint = "# CHECKPOINT\n\n## Awaiting Ouroboros\n\n- A shared rule.\n\n## Awaiting Director\n\n- Other.\n"
         files = {
             "ouroboros/vendored.txt": "core a.md\n",
@@ -750,7 +750,7 @@ class TurnTest(unittest.TestCase):
             "p/lalima/CHECKPOINT.md": checkpoint,
             "q/lalima/CHECKPOINT.md": checkpoint,
             "r/ouroboros.txt": "templates 0\n",
-            "r/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## Awaiting Ouroboros\n",
+            "r/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## Awaiting Ouroboros\n\n## Awaiting P\n\n- A figure.\n",
             "s/ouroboros.txt": "templates 0\n",
             "s/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## Awaiting Director\n\n- Other.\n",
             "t/ouroboros.txt": "templates 0\n",
@@ -762,14 +762,18 @@ class TurnTest(unittest.TestCase):
                 newline="\n",
             )
             self.assertEqual(turn.requests(folder / "ouroboros"), ["p:\n- A shared rule."])
-            self.assertEqual(turn.requests(folder / "p"), [])
+            self.assertEqual(turn.requests(folder / "p"), ["r:\n- A figure."])
+            self.assertEqual(turn.requests(folder / "q"), [])
+            asked = outcome(lambda: turn.start(folder / "p")).printed
+            self.assertEqual(listed(asked, "Awaiting p", 2), ["r:", "- A figure."])
+            self.assertNotIn("Awaiting", outcome(lambda: turn.start(folder / "t")).printed)
 
     def test_instructions(self) -> None:
-        """An ouroproject's start prints the instructions that Ouroboros's last commit leaves for it, each with the
-        items nested under it, whatever the case of the folder's letters; an instruction not yet committed, another
-        project's instruction and an item of another section are left out. A folder that is no ouroproject, Ouroboros
-        itself, and a project without Ouroboros beside it have no instructions to read. In Ouroboros, an instruction
-        for no ouroproject gets a notice."""
+        """A project's start prints the instructions that the last commit of each other project leaves for it, each
+        with the items nested under it, whatever the case of the folder's letters; an instruction not yet committed,
+        another project's instruction and an item of another section are left out. A project that leaves none is not
+        named, but for Ouroboros. A folder that is no ouroproject has no instructions to read, and neither has an
+        Ouroboros or an ouroproject for which none is left. An instruction for no project gets a notice."""
         left = "- p: Delete a rule.\n  - Keep the rest.\n- P: List the records.\n- q: Nothing.\n- s: Lost.\n"
         checkpoint = f"# CHECKPOINT\n\n## For the ouroprojects\n\n{left}\n## Awaiting Director\n\n- p: Other.\n"
         files = {
@@ -778,26 +782,34 @@ class TurnTest(unittest.TestCase):
             "p/ouroboros.txt": "templates 0\n",
             "q/a.md": "a\n",
             "r/ouroboros.txt": "templates 0\n",
+            "r/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## For the ouroprojects\n\n- p: Correct a figure.\n",
         }
         with repository(files) as folder:
             commit(folder)
             later = checkpoint.replace("- s: Lost.\n", "- s: Lost.\n- p: Not committed.\n")
             (folder / "ouroboros" / "lalima/CHECKPOINT.md").write_text(later, newline="\n")
-            self.assertEqual(
-                turn.instructions_for(folder / "p"), ["Delete a rule.\n  - Keep the rest.", "List the records."]
-            )
-            self.assertEqual(turn.instructions_for(folder / "r"), [])
-            self.assertIsNone(turn.instructions_for(folder / "q"))
-            self.assertIsNone(turn.instructions_for(folder / "ouroboros"))
-            notice = "turn.py: an instruction is left for {}, which is no ouroproject beside Ouroboros"
+            expected = {
+                "Ouroboros": ["Delete a rule.\n  - Keep the rest.", "List the records."],
+                "r": ["Correct a figure."],
+            }
+            self.assertEqual(turn.instructions_for(folder / "p"), expected)
+            self.assertEqual(turn.instructions_for(folder / "r"), {"Ouroboros": []})
+            self.assertEqual(turn.instructions_for(folder / "q"), {})
+            self.assertEqual(turn.instructions_for(folder / "ouroboros"), {})
+            notice = "turn.py: an instruction is left for {}, which is no project beside this one"
             self.assertEqual(turn.strays(folder / "ouroboros"), [notice.format("q"), notice.format("s")])
-            for project, said in (("p", "From Ouroboros:\n- Delete a rule.\n"), ("r", "From Ouroboros:\nnone\n")):
+            self.assertEqual(turn.strays(folder / "r"), [])
+            for project, said in (
+                ("p", "From Ouroboros:\n- Delete a rule.\n"),
+                ("p", "From r:\n- Correct a figure.\n"),
+                ("r", "From Ouroboros:\nnone\n"),
+            ):
                 printed = io.StringIO()
                 with contextlib.redirect_stdout(printed):
                     turn.start(folder / project)
                 self.assertIn(said, printed.getvalue())
         with repository({"p/ouroboros.txt": "templates 0\n", "ouroboros/lalima/CHECKPOINT.md": checkpoint}) as folder:
-            self.assertIsNone(turn.instructions_for(folder / "p"))
+            self.assertEqual(turn.instructions_for(folder / "p"), {})
         with repository(
             {"ouroboros/vendored.txt": "core a.md\n", "ouroboros/lalima/CHECKPOINT.md": checkpoint}
         ) as folder:
@@ -813,13 +825,13 @@ class TurnTest(unittest.TestCase):
         with repository({**marks, ouroboros: "", project: ""}) as root:
             for rule in ("First.", "Later."):
                 (root / ouroboros).write_text(checkpoint.format(turn.FOR_PROJECTS, f"p: {rule}"), newline="\n")
-                (root / project).write_text(checkpoint.format(turn.AWAITING, rule), newline="\n")
+                (root / project).write_text(checkpoint.format("Awaiting Ouroboros", rule), newline="\n")
                 commit(root)
             with linked_worktree(root) as linked:
                 self.assertEqual(turn.last_commit(linked), turn.git_text(linked, "rev-parse", "HEAD"))
                 self.assertNotEqual(turn.last_commit(linked), turn.last_commit(root))
                 self.assertEqual(turn.requests(linked / "ouroboros"), ["p:\n- First."])
-                self.assertEqual(turn.instructions_for(linked / "p"), ["First."])
+                self.assertEqual(turn.instructions_for(linked / "p"), {"Ouroboros": ["First."]})
 
 
 if __name__ == "__main__":

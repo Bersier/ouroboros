@@ -41,6 +41,8 @@ Most Claudisms use a common verb, such as "take", "give", "put", "hold" or "ask"
 | a bare verb made into the name of one operation: "the write is an action, not a monoid" | a phrase that describes the operation: "writing v2's values into v1 is an action, not a monoid" |
 | a language's name for the code written in it: "1 such pair in its Python" | the code named as code: "1 such pair in its Python code" |
 | "under" a rule, for what happened while the rule stood: "Under the rule alone, the answer grew from 3,369 characters to 6,394 in six turns" | say that the rule stood and what happened, each new thing named as new: "While that rule was the only one on length, each turn's answer was mostly longer than the last turn's" |
+| a thing said to be its number: "the size of the step on each draw, the first draw being 0" | say that the things are numbered: "the size of the step on each draw, the draws being numbered from 0" |
+| a quantity said to belong to what it is used for: "the strength of a training", which reads as how harsh the training is | say what the quantity is a quantity of: "the strength of the repulsion used for a training" |
 | a condition packed into a noun phrase: "every width at its least void" | the condition spelled out: "with the pressure difference between the two faces fixed, every width of a design chosen so that the design takes the least volume" |
 
 ## Forms that say something other than what is meant

@@ -14,7 +14,13 @@ A second principle: every part of a definition, its name, its types, its represe
   - a file of code that becomes a record without being in the last commit;
   - an import of a record of code by a Python file that is neither a record nor in tests/;
   - a record of code in src/, whose code the build compiles.
-- **Words.** Identifiers use the project's terms, those of docs/glossary.md and ouroproject.glossary.md. At each cleanup, names.py lists the new ones, to be judged once. Identifiers, comments and documents alike use American spelling: `color`, `behavior`, `normalize`, `labeled`. A codespell hook corrects British spellings at every commit, but keeps three words that name another thing than their American forms do in technical American English:
+- **Constants.** A number stands bare in code only in the two cases below. Any other number is a constant with a carefully chosen name, and a reader of the code can find out why it has its value: from the code beside it, from its docstring, or from the documentation that its docstring names. The two cases are:
+  - its line shows why it is there, as is usual for 0, 1, 2 and 3, and as `64 - 53` does where 53 of the 64 bits of a `Long` are kept;
+  - it is a setting of a test or of a study.
+
+  At each cleanup, `conventions.py --numbers` lists the lines of code with a number, to be judged once.
+- **Words.** An identifier uses the documentation's words for the thing that it names. It may be shorter where its class or its module shows the sense, as `size` does in a class `Cache`, while the prose says "the size of the cache". At each cleanup, names.py lists the new identifiers, to be judged once.
+- **Spelling.** Identifiers, comments and documents alike use American spelling: `color`, `behavior`, `normalize`, `labeled`. A codespell hook corrects British spellings at every commit, but keeps three words that name another thing than their American forms do in technical American English:
   - "dialogue", a conversation, not a "dialog" box;
   - "programme", a plan of work, not a "program" that runs;
   - "analogue", a thing analogous to another, not an "analog" signal.
@@ -24,6 +30,7 @@ A second principle: every part of a definition, its name, its types, its represe
   - a kind of data is first an abstract type: its operations and the laws they obey, which is what its users rely on. Its representation, a record, a choice of cases, a multiset, a quotient, or anything else, stays hidden behind it, as "Values and abstract types" below requires;
   - a representation is faithful to its abstract type: every value it can hold stands for a value of the type, and each value of the type has one representation, or else equality is defined on the classes, as a quotient's is;
   - a function is total over its parameters' types where it can be, and where it cannot, its type or a guard says so (an `Option`, a `require`, `NotImplementedError`);
+  - an argument out of its range is refused, never silently replaced by one within it, which would hide the caller's mistake. The one exception is an argument that can only stand for the nearest value of the range, such as a share that rounding puts just above 1, and the docstring then says so;
   - a law is code, not only a comment: a law predicate, such as `ouroboros.Laws.isCommutative`, says whether a law holds for given values, and the tests apply it to corner cases and to random values;
   - an operation that combines values, such as one with associativity and an identity, is tested by the predicates of its laws, and so is a pair of inverse operations, such as reading and writing a file's format, whose round trip is a law;
   - a known structure, such as a monoid, a functor, a fold or an order, is named and used with its standard operations, rather than rebuilt under another name; a `map` over a structure is a functor's, preserving identity and composition;
@@ -152,6 +159,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - a value that has a meaning of its own is named for it: a box's corner is `corner`, not `p`, and an index that counts levels is `level`, not `i`;
   - a string or an axis is named in words even when it means nothing beyond its type, `string` or `axis`, since what the code does with it is seldom arithmetic. A letter serves only where the value starts so many calls in a body that its name would make the body much longer;
   - a value that stands for a thing without being it is named for what it is: a check's name is `checkName`, never `check`, and a number of apples is `appleCount`, never `apples`, a plural naming a collection. So is a text `sourceText`, an indentation `memberIndentation`, and a place where something was seen `firstSeenAt`;
+  - a bound is named for what it bounds: `sizeUpperBound`, not `greatest`;
   - a predicate reads, at its call, as the question it answers: `grid.contains(x, y, z)`, `box.liesOnHighSideOf(point, axis)`.
 - **Layout.** No line is longer than 120 characters, a hard cap rather than a target: a definition, a call or a condition takes several lines wherever that aligns its parts or shows its structure, unless it is short on one line:
   - a body on the line after its `=` where that shows the definition better, while a short definition may stay on one line;
@@ -208,7 +216,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   A short call whose arguments are evident stays positional, such as a point's three coordinates, and mixing the two is fine when it keeps a call readable and concise.
 - **Comments.** Comments document the code and nothing else:
   - no history, attributions, or notes on why a convention was adopted;
-  - a file's header names the documentation once, and no other comment points into the documentation. The header is the docstring of the file's one top-level definition (with its companion), or, in a file with several, a comment before the package clause;
+  - a file's header names the documentation once, and no other comment points into the documentation, but for a constant's docstring, which may name the place that derives its value ("All code", "Constants"). The header is the docstring of the file's one top-level definition (with its companion), or, in a file with several, a comment before the package clause;
   - a docstring says only what the code does not show: a sentence restating the code is removed, and a quantity that a docstring would have to name gets a named definition instead;
   - every reference to a definition of the code, a parameter included, is written `[[name]]`, except the name right after `@param`;
   - a definition, local or not, is described by a docstring, never by a `//` comment beside or above it, so that tools show the description wherever the definition is used. `//` is for a remark on a step inside a body, and for the `todo` markers at the guards;

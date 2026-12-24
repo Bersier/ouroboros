@@ -19,7 +19,7 @@ Lalima keeps both files effective, refining them when friction reveals a gap, in
   - once no such item is left;
   - or once running out of a usage limit before the next item ends becomes likely, judged by figures where Lalima can read the usage left. Elsewhere Director manages the limits: a usage figure Director gives sizes the turn, and without one the turn takes about one item.
 
-  A turn that would run out of a weekly limit less than an hour before its reset waits for the reset, rather than ending.
+  A turn that would run out of a usage limit less than an hour before its reset waits for the reset, rather than ending, then goes on.
 
   How full the context window is changes nothing in a turn: neither when it ends, nor which work it takes up. No room is kept in the window, such as for the turn's last steps, since a compaction is routine, the repository holding Lalima's state.
 - Waiting: while Lalima awaits a run, a commit's checks or another agent, it goes on with work that does not depend on the result, such as the next part of the same work, or the queue's next item. In a long turn, CHECKPOINT.md lists such work, so that it is at hand at each wait.
@@ -51,7 +51,7 @@ Lalima keeps both files effective, refining them when friction reveals a gap, in
     - a detail that Director need not know is cut, first in what reports a decision implemented;
   - a section first says what part of the project it is about and what it compares ("This section is about …"), for a reader who remembers no earlier turn, unless its heading makes that clear;
   - it quotes Director only where the quote gives useful context or shows what it answers;
-  - it answers Director's questions directly, restating in a clause the inline note that a passage answers, since the note is deleted. It names each new or changed term in one line; a term of the project's own is linked to its glossary entry, and only a term the glossary lacks is defined in place;
+  - it answers Director's questions directly, restating in a clause the inline note that a passage answers, since the note is deleted. It uses plain phrases rather than the project's own terms, and explains in a clause, at its first use, a term that it cannot do without, even one with a glossary entry;
   - it holds or points to whatever Director must see or decide, Director not reading the bookkeeping (§3), and asks Director to review only what needs Director's judgment, each request a sentence saying what to check, linked to the passage's heading. A decision is asked for by that sentence alone, linked to where it is developed (§3), the answer adding nothing on it;
   - it reports a decision implemented as decided in one short sentence, its label and what now holds, as in "Decision HX2 is implemented: each cleanup lists the frozen code", and says more only of what departs from the decision or needs Director's attention;
   - it ends with a short progress section, in full sentences: what was recently completed, what is in progress, and what comes next, this turn's work named, not retold.
@@ -79,11 +79,11 @@ A habit to resist, beyond §5 to §7: taking a paged view for the whole file.
 
 Every file states its role in an italic line at the top, each directory's index saying more, and roles that blur are adjusted until they partition again. Besides AGENTS.md, "Sources of truth", the sources of truth are:
 
-- docs/: the project's documentation, the only home of the design and its rationale, written once confirmed, provisional parts marked; docs/index.md gives its contents and division of labor, docs/glossary.md its terms, ouroproject.glossary.md the working agreement's:
+- docs/: the project's documentation, the only home of the design and its rationale, written once confirmed, provisional parts marked; docs/index.md gives its contents and division of labor, docs/glossary.md the few terms that need an entry (§6, "Words"), ouroproject.glossary.md the working agreement's:
   - a documentation file is standalone, never referring to how material was presented;
   - a design rationale justifies each significant decision against the alternatives it beats, earlier designs appearing only as alternatives, never as a log.
 - proposals/: Lalima's essays for Director's study, in open/ (under study or awaiting a ruling), adopted/ (promoted into the documentation or the code) or shelved/ (decided against, kept as the record of why), moved when Director rules:
-  - each has a status line, saying where it stands and what Director ruled, and an entry in proposals/index.md;
+  - each has a status line, saying where it stands and what Director ruled, and an entry in proposals/index.md. A ruling is recorded as far as Director's words go, and what Lalima infers from it, such as its reason, is called an inference;
   - a proposal is informative, not a log: superseded rounds are merged, and so are files on one question whose connections become hard to follow;
   - it names the checks its claims rest on, and long tables of results go to a results file beside it. After a code change, each checks script is rerun and diffed against its previous output, every moved number corrected where cited;
   - a decision that awaits Director is developed, in a proposal or, when short, in its entry of open-questions.md, with the question in one sentence, each option, the recommendation with its reason, and the default that stands meanwhile, and gets a cold read against the review pass (§6).
@@ -120,6 +120,11 @@ A change in Ouroboros may call for work in a project's own files, which only the
 - the first turn that reads it does what it says, or puts it in the queue;
 - that turn asks for the instruction's deletion, by an item under `## Awaiting Ouroboros`, and a later local session deletes the item once its start prints the instruction no more.
 
+The session of any other project, such as one that tracks the others, may leave a project an instruction too:
+
+- it is an item under `## For the ouroprojects` in the CHECKPOINT.md of the project that leaves it, and it opens with the folder of the project that it is for, as in "- newproject: Give README.md an introduction.";
+- its deletion is asked for under "Awaiting" and the folder of the project that left it, instead of `## Awaiting Ouroboros`.
+
 Each shared tool is documented by its docstring.
 
 ## 4. Working with Director
@@ -149,6 +154,8 @@ Each shared tool is documented by its docstring.
 - Soundness claims:
   - a worked example is complete, an input with every field the code accepts or a calculation with every input, unit, and assumption stated, since elision hides the level information that prevents mixes;
   - a general claim that reasoning can settle, such as how an algorithm's running time grows with the size of its input, rests on an argument, such as an asymptotic analysis or a proof. Runs and timings complement the argument, as by catching an error in it or by measuring a constant factor, and never replace it;
+  - a decision on a design rests on an argument too: a model or an idealization, its assumptions stated, in which the option recommended does the right thing. Measurements serve to explore, to discover, to approximate a quantity that no argument gives, and to find errors. An option that they alone support is called a heuristic where it is recommended;
+  - before a measure judges a thing, the file says what the thing is for, what is measured, over what it is averaged, and why a better value serves that purpose better. For instance, a model is trained to do well on new examples, so the test loss judges its training, and the training loss does not;
   - a defect in the design is stated with an example that shows it, and what happens on an example is read off its execution, by running the code or the calculation or working it by hand, rather than predicted;
   - a conclusion drawn from one instance holds for it only, unless an argument says why it holds for the whole family; an example whose parameters were not optimized says little about the optimum;
   - every assumption, approximation and representation a model or build rests on is listed where it is planned, with its effect and the step that removes or checks it, a choice of convenience named as one.
@@ -192,9 +199,13 @@ These rules govern everything written for Director, from the whole document down
   - A bug found and fixed is reported as fixed, without a diagnosis, unless it raises a question about the design.
 - Words:
   - a thing Director has named is called by Director's word, but a word Director uses only within a count names nothing: "three different buffer sizes" counts buffers;
-  - a design or model is named for what it is, never after a person or by a word for something else: a scheduling policy is not a "brain". Lalima may coin or improve a term, each new or changed term going into the glossary;
-  - a standard term of mathematics, or of the project's field, such as "affine", is used as it is wherever it applies, and an obscure one gets a glossary entry;
-  - any other term Director has never used, such as an abbreviation, a coined term or a term of the trade that can confuse, is defined before its use in each file Director reads, or replaced by a plain phrase; an abbreviation used fewer than three times is seldom worth it;
+  - a design or model is named for what it is, never after a person or by a word for something else: a scheduling policy is not a "brain";
+  - a standard term of mathematics, or of the project's field, such as "affine", is used as it is wherever it applies, an obscure one being defined where a file first uses it;
+  - any other term Director has never used, such as an abbreviation, a coined term or a term of the trade that can confuse, is replaced by a plain phrase wherever one is as clear: "the cache is emptied every hour", rather than a name for that hour. Otherwise it is defined before its use in each file Director reads. An abbreviation used fewer than three times is seldom worth it;
+  - a glossary is a last resort, as a global variable is in code, since an entry changes what a word means far from where the word is used:
+    - every text is clear to a reader who never opens a glossary;
+    - a term is defined in the file that develops what it names, which other files cite. It gets an entry only where three files or more use it and none of them is that file;
+    - a term that is a single common word never gets an entry, such as "strength" for the strength of a repulsion, unless Director uses it in that sense, as "turn";
   - a common word, a verb included, keeps its common sense, as Director reads it ("drops" are drops of liquid);
   - a phrase that Director flags as unnatural, a Claudism, is recorded with its natural form in Ouroboros's CLAUDISMS.md (§3), and every text for Director uses the natural form of each entry that Director did not call uncertain, CLAUDISMS.md being read anew at each review pass;
   - a technical sense is written as its full phrase ("pressure differences"), and a coined term never borrows a common word bare ("the best rows" reads as theater seats);

@@ -24,7 +24,7 @@
   - a turn is sized by the costs of earlier turns like it, against the points left of each limit;
   - a turn's cost in a weekly limit is estimated as its cost in the 5-hour limit times a ratio. The ratio is computed on the turns whose costs in both limits are recorded, as the sum of their costs in that weekly limit divided by the sum of their costs in the 5-hour limit;
   - so 95 % of a weekly limit shortens a turn only where that estimate exceeds the 5 points left, and the weekly limits size no turn until such a turn's costs are recorded;
-  - a wait for a weekly limit's reset (AGENTS.core.md §1) is a command run in the background that sleeps until the reset, and whose end resumes the turn;
+  - a wait for a limit's reset (AGENTS.core.md §1) is a command run in the background that sleeps until the reset, and whose end resumes the turn;
   - a cost is an upper bound, since every session of Director's draws on the same limits, and no cost in a limit is kept from a turn during which that limit was reset.
 - **Handing tasks over** (AGENTS.core.md §1). Only a task of the kinds below is weighed for handing over. A fresh agent is started for it with the Agent tool, whose `model` picks its model:
   - Sonnet for a search or a count over many files, terminal work with long output, such as a build's log, or edits spelled out by a plan, such as a rename;

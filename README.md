@@ -92,7 +92,7 @@ Each tool does steps of a turn that need no judgment:
 | docstrings.py, conventions.py | the rules of CONVENTIONS.md, "Python", that ruff and pyright do not check, and the cap on a body's length | `py -3.15 -m ouroboros.conventions` |
 | mutation.py | testing the tests of a project's own Python code, by mutation, and listing the findings again | `py -3.15 -m ouroboros.mutation` |
 | names.py | the names that the code has gained since the last cleanup | `py -3.15 -m ouroboros.names` |
-| unused.py | what nothing in the project uses any more, such as a glossary term | `py -3.15 -m ouroboros.unused` |
+| unused.py | what nothing in the project uses any more, and the glossary entries that a cleanup should question | `py -3.15 -m ouroboros.unused` |
 | versions.py | bringing pinned versions up to date | `py -3.15 -m ouroboros.versions --apply` |
 | public.py | the export and the import of a public ouroproject | `py -3.15 -m ouroboros.public import` |
 

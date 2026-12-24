@@ -139,9 +139,12 @@ class PublicTest(unittest.TestCase):
         private repository's settings and of a file looked for; instructions name the project's folder."""
         with project() as found:
             ordinary = found.repositories / "plain"
-            write(ordinary, {"ouroboros.txt": "templates 0\n", "vendored.txt": "core a.md\n"})
-            write(found.public, {common.PUBLIC: SETTINGS.format("[]"), "vendored.txt": "core a.md\n"})
-            write(found.private, {"vendored.txt": "core a.md\n"})
+            write(ordinary, {"ouroboros.txt": "templates 0\n"})
+            write(found.public, {common.PUBLIC: SETTINGS.format("[]")})
+            self.assertEqual(turn.project_name(found.private), "proj")
+            self.assertEqual(turn.projects_beside(ordinary), [found.private])
+            for holder in (ordinary, found.public, found.private):
+                write(holder, {"vendored.txt": "core a.md\n"})
             self.assertEqual(common.repositories(found.private), found.repositories)
             self.assertEqual(common.repositories(ordinary), found.repositories)
             self.assertEqual(common.full_project(found.private), found.private.parent)
@@ -149,8 +152,6 @@ class PublicTest(unittest.TestCase):
             for name in ("ouroboros.txt", "vendored.txt"):
                 listed = common.repositories_holding(found.repositories, name)
                 self.assertEqual(listed, [ordinary, found.private], name)
-            self.assertEqual(turn.project_name(found.private), "proj")
-            self.assertEqual(turn.ouroprojects(ordinary), [ordinary, found.private])
 
     def test_export(self) -> None:
         """The export makes the public repository hold exactly the listed files, deleting the one off the list, under

@@ -1,10 +1,11 @@
 """Checks the rules of CONVENTIONS.md, "Python", that a program can decide and that neither ruff, pyright nor
-docstrings.py checks, and lists for a cleanup to judge the casts of the Scala code and the long bodies of the Python
-code.
+docstrings.py checks, and lists for a cleanup to judge the casts of the Scala code, the long bodies of the Python code
+and the numbers in the code of both languages.
 
     py -3.15 -m ouroboros.conventions [FOLDER]
     py -3.15 -m ouroboros.conventions --casts [FOLDER]
     py -3.15 -m ouroboros.conventions --long [FOLDER]
+    py -3.15 -m ouroboros.conventions --numbers [FOLDER]
 
 FOLDER is the repository's root, the current folder by default; the files read are the Python files that git tracks,
 or would track, but the records that the project's pyproject.toml lists (common.records). The rules are those of
@@ -38,6 +39,13 @@ With --long, it lists instead each body of the Python code of more than `SOFT_CA
 does not list, with the hash of its text, every character counting, to record there. A body in a copy of a shared
 file, known by its stamp line, is not listed, since Ouroboros checks its source. The Scala code's long bodies are
 listed by the scanner, `ouroboros.ConventionsCheck --long`.
+
+With --numbers, it lists instead each line of the Python and Scala code that has a number other than 0, 1, 2 and 3
+outside strings and comments, and that JUDGED.md does not list, with the hash to record there. By CONVENTIONS.md, "All
+code", "Constants", such a number has a name, and a reader can find out why it has its value, unless its line shows why
+it is there. A program cannot tell whether a reason is given, so each line is judged once, until its text changes. The
+tests, which lie under a folder `test` or `tests`, are left out, since their numbers are settings, and so are the
+copies of shared files, as for --long.
 """
 
 from __future__ import annotations
@@ -46,7 +54,7 @@ import ast
 import pathlib
 import re
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass
 
 from ouroboros import common
@@ -63,11 +71,26 @@ VARIABLES = frozenset({"TypeVar", "ParamSpec", "TypeVarTuple"})
 CAST = re.compile(r"\basInstanceOf\b")
 """A cast in a line of Scala."""
 
-STRING = re.compile(r'"(?:\\.|[^"\\])*"')
-"""A string literal of Scala on one line, which a line's cast is not searched in."""
+ASIDE = re.compile(
+    r'""".*?"""+|'  # a string between triple quotes, which may span lines
+    r'"(?:\\.|[^"\\\n])*"|'
+    r"'(?:\\.|[^'\\\n])'|"  # a character, such as a quotation mark
+    r"/\*.*?\*/|"
+    r"//[^\n]*",
+    re.DOTALL,
+)
+"""A string, a character or a comment of Scala, whichever opens first, in which no cast and no number is searched. So
+the `/**` in a string such as "src/**" opens no comment."""
 
-BLOCK = re.compile(r"/\*.*?\*/", re.DOTALL)
-"""A block comment of Scala, a docstring among them, which a cast is not searched in."""
+NUMBER = re.compile(r"(?<![\w.])(0[xX][\da-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:[eE][+-]?\d+)?)[lLfFdD]?\b")
+"""A number of Scala, its first group without the letter of its type, as in `2L`. A digit of a name is none."""
+
+SMALL = frozenset({"0", "1", "2", "3", "0.0", "1.0", "2.0", "3.0"})
+"""The numbers that --numbers leaves out, as they are written, since their lines usually show why they are there
+(CONVENTIONS.md, "All code", "Constants")."""
+
+TESTS = frozenset({"test", "tests"})
+"""The names of the folders that hold a project's tests."""
 
 HARD_CAP = 25
 """The most logical lines that a body may hold (CONVENTIONS.md, "All code", "Length")."""
@@ -89,34 +112,68 @@ class Body(common.Located):
 
 
 @dataclass(frozen=True, slots=True)
-class Cast(common.Located):
-    """A line of the Scala file `path`, the line `line`, that casts, whose text, trimmed, is `text`."""
+class Line(common.Located):
+    """A line of code to judge, the line `line` of the file `path`, such as one that casts, whose text, trimmed, is
+    `text`."""
 
     def __str__(self) -> str:
         return f"{self.path}:{self.line} [{key_of(self)}]: {self.text}"
 
 
-def key_of(finding: Body | Cast) -> str:
+def key_of(finding: Body | Line) -> str:
     """The hash that names `finding` in JUDGED.md, exact for a body, whose indentation is syntax."""
     return common.exact_digest(finding.text) if isinstance(finding, Body) else common.digest(finding.text)
 
 
-def casts_in(path: str, text: str) -> list[Cast]:
-    """The lines of the Scala file `path`, whose text is `text`, that cast outside their strings and comments, a
-    block comment, such as a docstring, being blanked with its line breaks kept."""
-    found: list[Cast] = []
-    blanked = BLOCK.sub(lambda comment: "\n" * comment.group().count("\n"), text)
-    for number, (line, kept) in enumerate(zip(text.split("\n"), blanked.split("\n"), strict=True), start=1):
-        code = STRING.sub('""', kept).split("//", maxsplit=1)[0]
-        if CAST.search(code):
-            found.append(Cast(path, number, line.strip()))
+def lines_at(path: str, text: str, numbers: Iterable[int]) -> list[Line]:
+    """The lines of the file `path`, whose text is `text`, that `numbers` counts from 1, in order."""
+    lines = text.split("\n")
+    return [Line(path, number, lines[number - 1].strip()) for number in sorted(numbers)]
+
+
+def scala_lines(text: str, wanted: Callable[[str], bool]) -> set[int]:
+    """The lines, counted from 1, of the Scala code `text` that are `wanted`, each read without its strings and its
+    comments, which are blanked with their line breaks kept."""
+    blanked = ASIDE.sub(lambda aside: " " + "\n" * aside[0].count("\n"), text)
+    return {number for number, code in enumerate(blanked.split("\n"), start=1) if wanted(code)}
+
+
+def casts(root: pathlib.Path) -> list[Line]:
+    """The lines of the Scala code of the repository at `root` that cast."""
+    found: list[Line] = []
+    for path in common.checked_code(root, {".scala"}):
+        text = (root / path).read_text()
+        found += lines_at(path, text, scala_lines(text, lambda code: CAST.search(code) is not None))
     return found
 
 
-def casts(root: pathlib.Path) -> list[Cast]:
-    """The lines of the Scala code of the repository at `root` that cast."""
-    paths = common.checked_code(root, {".scala"})
-    return [cast for path in paths for cast in casts_in(path, (root / path).read_text())]
+def numbered(code: str) -> bool:
+    """Whether the line `code` of Scala has a number that is not SMALL."""
+    return any(literal not in SMALL for literal in NUMBER.findall(code))
+
+
+def python_numbers(tree: ast.Module) -> set[int]:
+    """The lines, counted from 1, of the Python code whose syntax is `tree` that have a number that is not SMALL."""
+    return {
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float, complex) and str(node.value) not in SMALL
+    }
+
+
+def numbers(root: pathlib.Path) -> list[Line]:
+    """The lines of the code of the repository at `root` that have a number that is not SMALL, but those of the tests,
+    of files that do not parse, which the check reports, and of copies of shared files, which Ouroboros checks."""
+    found: list[Line] = []
+    for path in common.checked_code(root, {".py", ".scala"}):
+        text = (root / path).read_text()
+        if common.stamped(text) or not TESTS.isdisjoint(pathlib.PurePosixPath(path).parts):
+            continue
+        if path.endswith(".scala"):
+            found += lines_at(path, text, scala_lines(text, numbered))
+        elif not isinstance(tree := parsed(root, path), common.Violation):
+            found += lines_at(path, text, python_numbers(tree))
+    return found
 
 
 def named(node: ast.AST) -> str:
@@ -322,15 +379,15 @@ def long_bodies(root: pathlib.Path) -> list[Body]:
     return [body for body in found if body.count > SOFT_CAP]
 
 
-def unjudged[F: (Body, Cast)](root: pathlib.Path, findings: Sequence[F]) -> list[F]:
+def unjudged[F: (Body, Line)](root: pathlib.Path, findings: Sequence[F]) -> list[F]:
     """The `findings` that the JUDGED.md of the repository at `root` does not list as judged acceptable."""
     return common.unjudged(root, "conventions.py", findings, key_of)
 
 
 def hashes(root: pathlib.Path) -> frozenset[str]:
     """The hashes of every finding that the JUDGED.md of the repository at `root` may list for conventions.py, judged
-    or not: the casts and the long bodies."""
-    return frozenset(map(key_of, (*casts(root), *long_bodies(root))))
+    or not: the casts, the long bodies and the numbers."""
+    return frozenset(map(key_of, (*casts(root), *long_bodies(root), *numbers(root))))
 
 
 def violations(root: pathlib.Path) -> list[common.Violation]:
@@ -340,14 +397,16 @@ def violations(root: pathlib.Path) -> list[common.Violation]:
 
 def main(argv: Sequence[str]) -> int:
     """Checks the repository that `argv` names, or the current folder, and prints each violation, or, with --casts,
-    each cast of its Scala code not yet judged, or, with --long, each long body of its Python code not yet judged;
-    with another option, it prints its usage."""
-    invocation = common.folder_and_flags(argv, frozenset({"--casts", "--long"}), __doc__ or "")
+    each cast of its Scala code not yet judged, or, with --long, each long body of its Python code not yet judged, or,
+    with --numbers, each line of its code with a number not yet judged; with another option, it prints its usage."""
+    invocation = common.folder_and_flags(argv, frozenset({"--casts", "--long", "--numbers"}), __doc__ or "")
     root = invocation.root
     if "--casts" in invocation.flags:
         return common.finish("Conventions", unjudged(root, casts(root)), "casts not judged acceptable")
     if "--long" in invocation.flags:
         return common.finish("Conventions", unjudged(root, long_bodies(root)), "long bodies not judged acceptable")
+    if "--numbers" in invocation.flags:
+        return common.finish("Conventions", unjudged(root, numbers(root)), "lines with a number not judged acceptable")
     return common.finish("Conventions", violations(root), "violations")
 
 

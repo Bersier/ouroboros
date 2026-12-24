@@ -12,7 +12,7 @@ Turns to the next cleanup of the whole project (AGENTS.core.md §3): 20.
 
 Turns to the next step-back (AGENTS.core.md §4): 5.
 
-- Placeholder: the setup, the first item of every new project. Director says what the project is about, in DIRECTOR_ANSWER.md or below under "Awaiting Director". Lalima drafts from it README.md's introduction, then each heading of AGENTS.md in place of its placeholder, and docs/glossary.md's first terms, each fact in one of them only. In prose, the project's name is capitalized, as a name is. The introduction says what the project is, never how far along it is, which this file says; in LALIMA_ANSWER.md, Lalima asks what the description leaves open, each question with its likely answer worked out (AGENTS.core.md §4). The item closes once Director confirms README.md's introduction.
+- Placeholder: the setup, the first item of every new project. Director says what the project is about, in DIRECTOR_ANSWER.md or below under "Awaiting Director". Lalima drafts from it README.md's introduction, then each heading of AGENTS.md in place of its placeholder, each fact in one of the two only. In prose, the project's name is capitalized, as a name is. The introduction says what the project is, never how far along it is, which this file says; in LALIMA_ANSWER.md, Lalima asks what the description leaves open, each question with its likely answer worked out (AGENTS.core.md §4). The item closes once Director confirms README.md's introduction.
 
 ## Standing decisions
 

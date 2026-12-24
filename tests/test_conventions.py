@@ -226,7 +226,8 @@ class LengthTest(unittest.TestCase):
                 f"- conventions.py {common.exact_digest(text)}: a list of steps\n", newline="\n"
             )
             self.assertEqual(conventions.unjudged(root, conventions.long_bodies(root)), [])
-            self.assertEqual(conventions.hashes(root), {common.exact_digest(text)})
+            numbers = {common.digest(line.text) for line in conventions.numbers(root)}
+            self.assertEqual(conventions.hashes(root), {common.exact_digest(text), *numbers})
         run = conventions_run(files, "--long")
         self.assertEqual(run.status, 1)
         self.assertTrue(run.printed.endswith("Conventions: 1 long bodies not judged acceptable\n"))
@@ -263,6 +264,49 @@ object A:
         run = conventions_run(files, "--casts")
         self.assertEqual(run.status, 1)
         self.assertTrue(run.printed.endswith("Conventions: 2 casts not judged acceptable\n"))
+
+
+class NumbersTest(unittest.TestCase):
+    """The listing of the numbers in the code, for a cleanup."""
+
+    def test_numbers(self) -> None:
+        """Each line of Python or Scala code that has a number other than 0, 1, 2 and 3 is listed once, with the hash
+        of its trimmed text, until JUDGED.md lists that hash. A number in a string or a comment, a digit of a name, a
+        test, a copy of a shared file and a file that does not parse give none."""
+        python = 'a = 1.5 * 40\nb = [0, 1, 2.0, 3, True]\nc = "7" + x8  # 9\nif c:\n    d = -0.5\n'
+        scala = '''\
+object A:
+  val a = 1.5 * 40 // 5
+  val b = x7 + 2L * 3.0 - pair._11
+  val c = "8" + '"' + 1e-9 + '"'
+  val d = "src/**" + 0xFF + s"${y * 6}"
+  /**
+    * At most 10.
+    */
+  val e = """
+    20 "
+  """ + 100_000.toString
+'''
+        files = {
+            "a.py": python,
+            "b.scala": scala,
+            "c.py": "# copy of ouroboros's c.py; edit it there. sha256:0123456789abcdef\n" + python,
+            "d.py": "a = (40\n",
+            "src/test/scala/e.scala": scala,
+            "tests/f.py": python,
+        }
+        with repository(files) as root:
+            found = conventions.numbers(root)
+            places = [("a.py", 1), ("a.py", 5), *(("b.scala", line) for line in (2, 4, 5, 11))]
+            self.assertEqual([(line.path, line.line) for line in found], places)
+            self.assertEqual(str(found[1]), f"a.py:5 [{common.digest('d = -0.5')}]: d = -0.5")
+            judged = f"- conventions.py {common.digest('d = -0.5')}: its line shows why\n"
+            (root / "lalima/JUDGED.md").write_text(judged, newline="\n")
+            self.assertEqual(len(conventions.unjudged(root, found)), len(found) - 1)
+            self.assertLessEqual({common.digest(line.text) for line in found}, conventions.hashes(root))
+        run = conventions_run(files, "--numbers")
+        self.assertEqual(run.status, 1)
+        self.assertTrue(run.printed.endswith("Conventions: 6 lines with a number not judged acceptable\n"))
 
 
 def conventions_run(files: Mapping[str, str], *flags: str) -> Run:

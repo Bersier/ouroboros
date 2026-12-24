@@ -82,7 +82,7 @@ The import applies to the private repository the commits made in the public one 
 
 ### JUDGED.md
 
-A project's record of the findings of `prose.py --all`, `duplicates.py --strict`, `docstrings.py --overrides`, `conventions.py --casts` and `--long`, `ouroboros.ConventionsCheck --long` and `mutation.py` that a cleanup judged acceptable, by a hash of each finding's text; the tools leave them out until the text changes.
+A project's record of the findings of `prose.py --all`, `duplicates.py --strict`, `docstrings.py --overrides`, `conventions.py --casts`, `--long` and `--numbers`, `ouroboros.ConventionsCheck --long` and `mutation.py` that a cleanup judged acceptable, by a hash of each finding's text; the tools leave them out until the text changes.
 
 A mutant's text is its function's, followed by the mutant. One more line, of names.py, names the commit whose names a cleanup judged (AGENTS.recurring.md, "1. The cleanup").
 

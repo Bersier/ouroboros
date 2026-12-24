@@ -9,7 +9,7 @@ You do a cold read, in this project's folder. Lalima, the project's AI agent, ha
 Read these files:
 
 - DIRECTOR_ANSWER.md, Director's message, and LALIMA_ANSWER.md, Lalima's answer;
-- the files that these two link to;
+- the files that these two link to, the glossaries aside, since each text must be clear to a reader who opens none;
 - lalima/CLAUDISMS.md, the phrases of Lalima's that Director finds unnatural;
 - lalima/AGENTS.core.md, the rules that Lalima follows, as the file now stands. Judge what you read against its §6, "Writing", and against the item "The answer" of its §1.
 
@@ -18,6 +18,7 @@ Read these files:
 Read sentence by sentence, as Director reads: each word in its common sense, with no memory of earlier turns. Look first for:
 
 - a phrase that CLAUDISMS.md records, or one like it;
+- a common word in a sense of the project's own that the passage does not show, such as "strength" for the factor of a penalty;
 - a label of an earlier turn, such as "option A of Decision K1", with nothing to say what it stands for;
 - a pronoun, or a phrase such as "the example", with more than one possible referent;
 - a sentence without a verb, or one strung on colons, semicolons or dashes;
@@ -39,6 +40,7 @@ Director will act on what the answer claims. Check each of its claims against th
 - a claim that the linked file contradicts or does not support. A condition that the claim leaves out counts only where Director could decide wrongly without it;
 - a figure that does not say what it measures, or lacks its unit;
 - a comparison that does not say what it compares, with what, and by which measure;
+- a recommendation that rests on measurements alone and does not say so, or on a measure that is not shown to serve what the thing measured is for;
 - a question of Director's not answered directly;
 - a request for Director's judgment that does not say what to check.
 

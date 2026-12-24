@@ -30,7 +30,7 @@ Programs list where the work on a focus starts, never all of it. `turn.py cleanu
 
 | Listing | Focus | How a finding is judged |
 | --- | --- | --- |
-| `unused.py`: what nothing in the project uses, such as a glossary term that no other file has | Removal | by the focus's question |
+| `unused.py`: what nothing in the project uses, and the glossary entries of one word or of a term that few files use | Removal | by the focus's question, and for a glossary entry by AGENTS.core.md §6, "Words" |
 | `hygiene.py --frozen`: the frozen code of CONVENTIONS.md, "All code", "Frozen code" | Removal | The cleanup's answer states its total number of lines, so that code exempt from the checks never goes unseen. |
 | `duplicates.py --strict`: the code written twice | Place | by whether the two share logic that one definition could hold |
 | `conventions.py --long` and `ouroboros.ConventionsCheck --long`: the bodies over the soft cap, in Python and in Scala | Modularization | as CONVENTIONS.md, "All code", "Length", says |
@@ -39,6 +39,7 @@ Programs list where the work on a focus starts, never all of it. `turn.py cleanu
 | `prose.py --all`: the long passages and sentences | Form | by whether the text reads well as it is |
 | `docstrings.py --overrides`: the docstrings on Scala definitions marked `override` | Form | against the contract that the definition keeps |
 | `conventions.py --casts`: the casts of the Scala code | Form | by whether the comment shows that the cast holds, and that no pattern could replace it |
+| `conventions.py --numbers`: the lines of code with a number other than 0, 1, 2 and 3 | Form | by CONVENTIONS.md, "All code", "Constants": whether the number has a name, and a reader can find out why it has its value |
 | codespell, over every file | Form | Its hook makes the corrections. |
 | `mutation.py`: what the tests of the Python code miss | Tests | as "Mutation testing" below says |
 
