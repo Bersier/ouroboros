@@ -9,7 +9,7 @@ You do a cold read, in this project's folder. Lalima, the project's AI agent, ha
 Read these files:
 
 - DIRECTOR_ANSWER.md, Director's message, and LALIMA_ANSWER.md, Lalima's answer;
-- the files that these two link to, the glossaries aside, since each text must be clear to a reader who opens none;
+- the files that these two link to, the project's glossary aside, since each text must be clear to a reader who never opens it;
 - lalima/CLAUDISMS.md, the phrases of Lalima's that Director finds unnatural;
 - lalima/AGENTS.core.md, the rules that Lalima follows, as the file now stands. Judge what you read against its §6, "Writing", and against the item "The answer" of its §1.
 

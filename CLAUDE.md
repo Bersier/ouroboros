@@ -3,7 +3,7 @@
 
 # Claude Code's means
 
-*What Claude Code needs, beyond AGENTS.core.md and AGENTS.md, to follow the working agreement with its own tools: means, never rules, which stay in those two files. Kept in Ouroboros, in the group claude, and copied into every project that Claude Code works in.*
+*What Claude Code needs, beyond AGENTS.core.md and AGENTS.md, to follow the working agreement with its own tools: means, never rules, which stay in those two files. Kept in Ouroboros and copied into every project that Claude Code works in.*
 
 - **The cold read** (AGENTS.core.md §1) is done, in each of its three rounds, by a subagent of the general-purpose type, started with the Agent tool and given, as its prompt, what `turn.py cold-read ROUND` prints alone:
   - it runs on Opus, by the Agent tool's `model: "opus"`, or on the session's own model when that one is cheaper, such as Sonnet;
@@ -18,7 +18,7 @@
   - during a wait that may last over an hour, such as for a project's first run of mutation.py, a second command runs in the background, `sleep 3300`, which the turn starts again at each of its ends, every 55 minutes, and stops when the wait ends;
     - each end resumes the turn, whose request reads the cache before the cache's hour has passed (below, "The prompt cache"), and a read renews that hour, by the API's documentation;
     - forty reads cost, on Opus 5.5 and 5.6, what writing the whole context again costs once the hour has passed. So the second command saves on a wait shorter than about 36 hours, 40 times 55 minutes, and a longer wait goes without it.
-- **The usage left.** In the desktop app, `mcp__ccd_session_mgmt__get_usage` reports the percentage used of the 5-hour limit and of the weekly limits, which size the turns (AGENTS.core.md §1). A session without that tool, such as a cloud session, leaves the limits to Director. With the tool, Lalima sizes a turn by figures:
+- **The usage left.** In the desktop app, `mcp__ccd_session_mgmt__get_usage` reports the percentage used of the plan's 5-hour limit and of its weekly limits, one for all models and others for one model each, which size the turns (AGENTS.core.md §1). A session without that tool, such as a cloud session, leaves the limits to Director. With the tool, Lalima sizes a turn by figures:
   - the tool is given the `session_id` of another session, which `mcp__ccd_session_mgmt__list_sessions` lists, preferably one whose `live` is false (below, "How full the context window is");
   - Lalima reads the percentages at a turn's start and before the turn's commit. The differences are the turn's cost in points of each limit that moved, which ends the turn's line in worklog.md, after the cold read's counts, as in "Cost: 12 points of the 5-hour limit, 1 of the weekly limit for all models.";
   - a turn is sized by the costs of earlier turns like it, against the points left of each limit;
@@ -40,7 +40,7 @@
   | Opus or Sonnet | the same | 40,000 | never |
 
   - Each threshold is the least of 5,000, 10,000, 20,000, 40,000 and 80,000 tokens at which handing over costs at least a quarter less, by the API's prices and the figures of one trial.
-  - On a filler turn, neither the kinds nor the table applies to a task that an agent does beside Lalima's own work (AGENTS.core.md §1, "Filler turns"). The agent then runs on the model that suits the task, such as Opus for code.
+  - On a filler turn, neither the kinds nor the table applies to a task that an agent does beside Lalima's own work (AGENTS.filler.md, "1. Its work"). The agent then runs on the model that suits the task, such as Opus for code.
   - The check is light: a figure recounted by one command, an exit status, `git diff --stat` then the diff, or the tests and a reading of the diff.
   - SendMessage gives an agent a second task without a new start. That saves only within 5 minutes of the agent's last request, while its cache lasts: later, the agent writes its whole context to the cache again.
   - Claude Code runs only Claude's models. A model of another family, such as that of Codex, OpenAI's coding agent, needs a means of its own, which is blocked on Codex's installation.
@@ -55,5 +55,4 @@
   - Where session.py says that its table lacks the session's model, the project asks Ouroboros to add the model (AGENTS.core.md §3, "Vendored files").
   - A cloud session, fresh at every turn, gives no sentence.
 - **Paired mode.** `review.py review` is started in the background, since R's review may outlast the ten minutes that a command in the foreground gets (AGENTS.paired.md, "2. A turn").
-- **Claude Code's terms.** ouroproject.glossary.md, "Claude Code's terms", defines the terms of Claude Code that these means use, such as effort level.
 - **The host's dialogs.** The desktop app's question cards and its closing box are the dialogs of the host that AGENTS.core.md §1 keeps questions out of.

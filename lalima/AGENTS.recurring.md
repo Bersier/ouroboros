@@ -21,7 +21,7 @@ A focus is one question, asked of everything that it covers:
 | Names | Does this name say what the thing is, in the project's terms? | the names in the code, those of the files, and the glossary's terms |
 | Truth | Does this still hold? | what Director decided; the text and the docstrings, against the code; the names that worklog.md records as retired; the pinned versions; anything out of date or inconsistent |
 | Form | Is this as short, clear and simple as it can be? | AGENTS.core.md, AGENTS.md and this file, reread whole; the clarity of the text; the quality of the code, by CONVENTIONS.md; each file with budgets (AGENTS.core.md §3), brought within its lower budget, and further where the reread shows a clean way to |
-| Exposure | What would an outsider learn from this? | in a public ouroproject alone: each file of the public list, for what it says of a private project or of a person |
+| Exposure | What would an outsider learn from this? | only in a project that publishes files: each file that its lalima/public.toml lists, for what it says of a private project or of a person |
 | Failures | What happens when this goes wrong? | each program, hook and command that changes something: what it leaves behind when it stops midway, or runs in another folder than usual, and what says that it failed |
 | Speed | Where does the time go? | what Director or a turn waits for, each timed: the checks, the hooks, the tests, the long runs |
 | Tests | Would a check fail if this rule broke? | each rule that the project's own code carries out |

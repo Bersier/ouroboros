@@ -9,11 +9,10 @@ FOLDER is the repository's root, the current folder by default. The listing has 
   tools are prose.py, duplicates.py, docstrings.py, conventions.py and mutation.py. mutation.py's findings are those
   of its last run, and its lines are left out, with a notice, where no run left any. The lines of the Scala scanner,
   `ouroboros.ConventionsCheck`, and the line of names.py, which records a commit, are left out;
-- an entry of a glossary that the rule on glossaries may exclude (AGENTS.core.md §6, "Words"): one of a single word in
-  lower case, most often a common word, or one whose term fewer than three other files have. The project's proposals
-  are left out, since each defines the terms that it coins, and so is the bookkeeping, which Director does not read.
-  The glossaries are docs/glossary.md and ouroproject.glossary.md, the latter in Ouroboros alone, which checks what it
-  shares;
+- an entry of the glossary, docs/glossary.md, that the rule on glossaries may exclude (AGENTS.core.md §6, "Words"): one
+  of a single word in lower case, most often a common word, or one whose term fewer than three other files have. The
+  project's proposals are left out, since each defines the terms that it coins, and so is the bookkeeping, which
+  Director does not read;
 - a proposal that no file names but the index of proposals/ and other proposals;
 - a file of references/ that no file names but its index.
 
@@ -70,28 +69,50 @@ ONE_WORD = re.compile(r"[a-z]+")
 """A term of a single word in lower case, such as "window"."""
 
 
+QUALIFIER = re.compile(r"(?:in|of|for|at|on) \S")
+"""A part of a heading, after a comma, that qualifies the term before it rather than naming another, as in "model,
+in a test"."""
+
+
+def entries(glossary: str) -> list[str]:
+    """The terms that a glossary of text `glossary` defines, in order: the headings of the deepest level that it uses,
+    its title aside, a heading that names several terms, separated by commas, giving each of them."""
+    found = [heading for heading in common.headings(glossary) if heading.level > 1]
+    deepest = max((heading.level for heading in found), default=0)
+    titles = [heading.title for heading in found if heading.level == deepest]
+    return [part for title in titles for part in title.split(", ") if not QUALIFIER.match(part)]
+
+
+def term_pattern(term: str) -> re.Pattern[str]:
+    """What a use of `term` looks like: the term as a whole word, singular or plural, in any case where the term has
+    no capital letter, so that "ouroproject" matches "Ouroprojects", but "M" never matches "m". A term of over three
+    letters that ends in "s" may be a plural, as "docs" is, or a singular, as "loss" is, so it also matches the word
+    without its "s": "docs" matches "doc", and "loss" matches "losses" but not "loses"."""
+    singular = term.removesuffix("s") if len(term) > 3 else term
+    flags = re.IGNORECASE if term == term.lower() else 0
+    return re.compile(rf"(?<![\w./-])(?:{re.escape(term)}(?:s|es)?|{re.escape(singular)})(?![\w-]|\.\w)", flags)
+
+
 def uses(term: str, texts: Iterable[str]) -> int:
     """The number of `texts` that have the `term` of a glossary as a whole word, singular or plural. A term such as
     "label of an item" is used by its part before `of` or `for`, "label"."""
-    pattern = prose.term_pattern(re.split(r" (?:of|for) ", term)[0])
+    pattern = term_pattern(re.split(r" (?:of|for) ", term)[0])
     opening = term.partition(" ")[0][:OPENING_LENGTH].lower()
     return sum(1 for text in texts if opening in text.lower() and pattern.search(text))
 
 
 def doubtful_entries(texts: Mapping[str, str]) -> list[str]:
-    """The entries of the glossaries among `texts`, a project's texts by their paths, that the rule on glossaries may
-    exclude, as the module's docstring says, the copies of shared glossaries aside."""
+    """The entries of the glossary among `texts`, a project's texts by their paths, that the rule on glossaries may
+    exclude, as the module's docstring says."""
+    aside = {path for path in texts if pathlib.PurePosixPath(path).name in prose.SKIPPED}
+    aside |= {common.GLOSSARY, *(path for path in texts if path.startswith("proposals/"))}
+    others = [text for path, text in texts.items() if path not in aside]
     found: list[str] = []
-    for glossary in prose.GLOSSARIES:
-        own = texts.get(glossary, "")
-        aside = {path for path in texts if pathlib.PurePosixPath(path).name in prose.SKIPPED}
-        aside |= {glossary, *(path for path in texts if path.startswith("proposals/"))}
-        others = [text for path, text in texts.items() if path not in aside]
-        for term in prose.entries(own) if own and not common.stamped(own) else ():
-            if ONE_WORD.fullmatch(term):
-                found.append(f'{glossary}: the term "{term}", a single word')
-            elif (count := uses(term, others)) < FEWEST_FILES:
-                found.append(f'{glossary}: the term "{term}", in fewer than {FEWEST_FILES} other files: {count}')
+    for term in entries(texts.get(common.GLOSSARY, "")):
+        if ONE_WORD.fullmatch(term):
+            found.append(f'{common.GLOSSARY}: the term "{term}", a single word')
+        elif (count := uses(term, others)) < FEWEST_FILES:
+            found.append(f'{common.GLOSSARY}: the term "{term}", in fewer than {FEWEST_FILES} other files: {count}')
     return found
 
 

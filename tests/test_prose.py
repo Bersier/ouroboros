@@ -585,23 +585,23 @@ class ProseTest(unittest.TestCase):
 
     def test_long_sections(self) -> None:
         """A section of the answer is listed, with its line and its numbers of sentences and of files, when it has more
-        than three sentences for each file that it links to, counted once however often it is linked, and not at
-        exactly three. The glossaries, the answer itself, a page of the web and a file that is no Markdown count as no
-        file, a table's rows as no sentence, and a section that links to no file is left out."""
+        than two sentences for each file that it links to, counted once however often it is linked, and not at exactly
+        two. The glossary, the answer itself, a page of the web and a file that is no Markdown count as no file, a
+        table's rows as no sentence, and a section that links to no file is left out."""
         one, two = "[a rule](a.md#rule)", "[a table](docs/b.md)"
         sentence = "It says so."
-        others = "[a term](ouroproject.glossary.md#x) [mine](docs/glossary.md) [this](LALIMA_ANSWER.md#x) [web](https://a.com/c.md)"
+        others = "[a term](docs/glossary.md#x) [this](LALIMA_ANSWER.md#x) [web](https://a.com/c.md)"
         cases = [
-            (f"See {one}. {sentence} {sentence}", None),
-            (f"See {one}. {sentence}\n\n- {sentence}\n- {sentence}", (4, 1)),
-            (f"See {one}. {one} again. {sentence} {sentence}", (4, 1)),
-            (f"See {one}. {two}. {' '.join([sentence] * 4)}", None),
-            (f"See {one}. {two}. {' '.join([sentence] * 5)}", (7, 2)),
+            (f"See {one}. {sentence}", None),
+            (f"See {one}.\n\n- {sentence}\n- {sentence}", (3, 1)),
+            (f"See {one}. {one} again. {sentence}", (3, 1)),
+            (f"See {one}. {two}. {' '.join([sentence] * 2)}", None),
+            (f"See {one}. {two}. {' '.join([sentence] * 3)}", (5, 2)),
             (f"{others} [code](a.py). {' '.join([sentence] * 9)}", None),
-            (f"See {one}. {others}. {' '.join([sentence] * 2)}", (4, 1)),
-            (f"See {one}. {sentence} {sentence}\n\n| {sentence} {sentence} | {sentence} |\n| --- | --- |", None),
+            (f"See {one}. {others}. {sentence}", (3, 1)),
+            (f"See {one}. {sentence}\n\n| {sentence} {sentence} | {sentence} |\n| --- | --- |", None),
             (f"See {one}.\n\n### A part\n\n{' '.join([sentence] * 9)}", None),
-            (f'See [a.md, "4. Decision K1. The threshold"](a.md#x). {sentence} {sentence}', None),
+            (f'See [a.md, "4. Decision K1. The threshold"](a.md#x). {sentence}', None),
         ]
         for body, expected in cases:
             answer = f"# Lalima's answer\n\n*Its role.*\n\n## A section\n\n{body}\n\n## Next\n\n{sentence}\n"
@@ -614,93 +614,32 @@ class ProseTest(unittest.TestCase):
             (root / common.ANSWER).unlink()
             self.assertEqual(prose.long_sections(root), [])
 
-    def test_entries(self) -> None:
-        """A glossary's terms are its headings of the deepest level, outside code blocks; a heading of several terms
-        gives each, but for a part that qualifies the term before it."""
-        text = (
-            "# Glossary\n\n## Terms\n\n### stamp\n\nThe first line.\n\n### M, R\n\nThe agents.\n\n"
-            "### model, in a test\n\nA model.\n\n```\n### not a term\n```\n"
-        )
-        expected = {"stamp": "stamp", "M": "m-r", "R": "m-r", "model": "model-in-a-test"}
-        self.assertEqual(prose.entries(text), expected)
-        self.assertEqual(prose.entries("# Glossary\n\n## placeholder\n\nA mark.\n"), {"placeholder": "placeholder"})
-        self.assertEqual(prose.entries("# Glossary\n"), {})
-
-    def test_term_pattern(self) -> None:
-        """A term matches as a whole word, singular or plural, in any case unless it holds a capital letter. A term of
-        over three letters that ends in "s", a plural or a singular, matches the word without its "s" too, beside its
-        own plural; a shorter one is a singular, which matches its plural."""
-        self.assertTrue(prose.term_pattern("ouroproject").search("Ouroprojects receive it."))
-        self.assertTrue(prose.term_pattern("full-price tokens").search("one full-price token"))
-        self.assertFalse(prose.term_pattern("M").search("5 m away"))
-        self.assertFalse(prose.term_pattern("turn").search("a turnstile, a re-turn, turn.py"))
-        self.assertTrue(prose.term_pattern("docs").search("one doc"))
-        self.assertTrue(prose.term_pattern("loss").search("two losses"))
-        self.assertFalse(prose.term_pattern("loss").search("it loses heat"))
-        self.assertTrue(prose.term_pattern("bus").search("two buses"))
-
-    def test_unlinked(self) -> None:
-        """The listing names each glossary term at its first use in the answer, tables included, with its glossary,
-        unless the answer links to its entry, or to the path that it names; a use inside a longer term's use, inside
-        code, or inside the text of a link to another place is not the term's, though a later use in the same passage
-        is; a term that JUDGED.md lists is left out."""
-        terms = ("cleanup", "step-back", "round", "round of review", "open-questions.md", "ouroproject")
-        glossary = "".join(f"### {term}\n\nIts meaning.\n\n" for term in (*terms, "public ouroproject"))
-        public = "A [public ouroproject](ouroproject.glossary.md#public-ouroproject) exports."
+    def test_bare_labels(self) -> None:
+        """The listing names each label at its first use in the answer outside code and outside the text of a link, but
+        where a colon follows it in its sentence. A longer number or word, a version, a path and a word that a hyphen
+        joins to more are no labels, and a name that JUDGED.md lists is left out."""
         answer = (
             "# Answer\n\n"
-            'By [a.md, "The cleanup and its stamp"](a.md#the-cleanup-and-its-stamp), it is due.\n\n'
-            "The cleanup ran, and a [step-back](ouroproject.glossary.md#step-back) followed. Another cleanup. "
-            f"{public}\n\n"
-            "A round of review ended, and `round` is code. See [open-questions.md](open-questions.md#queued).\n\n"
-            "Each round of review comes before the next round.\n\n"
-            "| Term | Meaning |\n| --- | --- |\n| a stamp | here |\n"
+            "Decision D1 is implemented: each sum is exact. Next comes D2, after `D3`.\n\n"
+            "- [Decision D4](a.md#decision-d4) and option C await you, as DF1-A does. D2 comes first.\n"
+            "- GPLv3, D100, ABCD1, x.D5, D6.md, D7x, D8-bis and proposals/D9 are none.\n"
         )
-        agreement, own = "ouroproject.glossary.md", "docs/glossary.md"
-        glossaries = {
-            agreement: f"# Glossary\n\n## Terms\n\n{glossary}",
-            own: "# Glossary\n\n## stamp\n\nThe first line of a copy.\n",
-        }
-        found = [(term.line, term.term, term.glossary) for term in prose.unlinked_in(answer, glossaries)]
-        expected = [(5, "cleanup", agreement), (7, "round of review", agreement), (9, "round", agreement)]
-        self.assertEqual(found, [*expected, (13, "stamp", own)])
-        judged = f"- prose.py {common.digest('cleanup')}: read in its plain sense\n"
-        with repository({**glossaries, common.ANSWER: answer, common.JUDGED: judged}) as root:
-            self.assertEqual([term.term for term in prose.unlinked(root)], ["round of review", "round", "stamp"])
+        found = [(label.line, label.text) for label in prose.bare_labels_in(answer)]
+        self.assertEqual(found, [(3, "D2"), (5, "option C"), (5, "DF1-A")])
+        judged = f"- prose.py {common.digest('DF1-A')}: a product's name\n"
+        with repository({common.ANSWER: answer, common.JUDGED: judged}) as root:
             lines = printed_lines(lambda: prose.main([str(root)]))
-            self.assertTrue(shown(lines, "3", "glossary", "terms"), lines)
-            self.assertTrue(shown(lines, "LALIMA_ANSWER.md:13:", '"stamp"', own), lines)
+            self.assertTrue(shown(lines, f"{common.ANSWER}:3:", '"D2"', f"[{common.digest('D2')}]"), lines)
+            self.assertTrue(shown(lines, "2", "labels", common.ANSWER), lines)
             (root / common.ANSWER).unlink()
-            self.assertEqual(prose.unlinked(root), [])
+            self.assertEqual(prose.bare_labels(root), [])
 
-    def test_unlinked_after_code(self) -> None:
-        """A term's use after a fenced block of code is listed at its own line, the block's lines counted, as every
-        text is blanked: each match replaced by a space and the line ends that it holds."""
-        glossaries = {"ouroproject.glossary.md": "# Glossary\n\n## cleanup\n\nIts meaning.\n"}
-        answer = "# Answer\n\n```text\nA line.\nAnother.\n```\n\nThe cleanup ran.\n"
-        found = prose.unlinked_in(answer, glossaries)
-        self.assertEqual(found, [prose.Unlinked(8, "cleanup", "ouroproject.glossary.md")])
+    def test_label_after_code(self) -> None:
+        """A label after a fenced block of code is listed at its own line, the block's lines counted, as every text is
+        blanked: each match replaced by a space and the line ends that it holds."""
+        answer = "# Answer\n\n```text\nD1\nAnother.\n```\n\nNext comes D2.\n"
+        self.assertEqual(prose.bare_labels_in(answer), [prose.BareLabel(common.ANSWER, 8, "D2")])
         self.assertEqual(prose.blanked(prose.LINK, "See [the\nindex](a.md) now.\nNext."), "See  \n now.\nNext.")
-
-    def test_linked_paths(self) -> None:
-        """A term that names a path, by a dot or a slash, counts as linked where a link of the answer leads to that
-        path or within it, with an anchor or without; a term that names a path that no link leads to does not, nor
-        does a term without a dot or a slash, even where a link's path opens with it."""
-        terms = ("open-questions.md", "lalima/", "README.md", "proposal")
-        glossary = "# Glossary\n\n" + "".join(f"## {term}\n\nIts meaning.\n\n" for term in terms)
-        links = "[the index](open-questions.md), [the notes](lalima/notes/index.md#notes), [one](proposals/open/x.md)"
-        found = prose.answer_terms(f"See {links}.\n", {"ouroproject.glossary.md": glossary})
-        expected = {"open-questions.md": True, "lalima/": True, "README.md": False, "proposal": False}
-        self.assertEqual({term.term: term.linked for term in found}, expected)
-
-    def test_abutting_uses(self) -> None:
-        """Uses that abut without overlapping are each their own term's, a longer term's use claiming only its own
-        characters, as where terms that end or open with a mark, such as "exchange number (X)", are glued together:
-        in "(a)(long)(b)", each of "(a)", "(long)" and "(b)" is used."""
-        terms = ("(a)", "(long)", "(b)")
-        glossary = "# Glossary\n\n" + "".join(f"## {term}\n\nIts meaning.\n\n" for term in terms)
-        found = prose.unlinked_in("# Answer\n\nSee (a)(long)(b).\n", {"docs/glossary.md": glossary})
-        self.assertEqual(sorted(term.term for term in found), sorted(terms))
 
     def test_restated_share(self) -> None:
         """A sentence of the answer is listed, with the share of its words found in one passage of a linked file,

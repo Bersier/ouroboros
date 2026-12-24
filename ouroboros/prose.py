@@ -1,7 +1,7 @@
 """Finds the passages of Markdown prose that may be too long to read whole, the sentences of Lalima's answer and of
 open-questions.md that may restate a file they point to, the sections of the answer that may say too much of the files
-they link to, the glossary terms that the answer uses without a link, and the entries of open-questions.md longer than
-their reference to their question's place, for Lalima to judge.
+they link to, the labels that the answer uses without a link, and the entries of open-questions.md longer than their
+reference to their question's place, for Lalima to judge.
 
     py -3.15 -m ouroboros.prose [FOLDER]           list the long passages among those changed since the last commit
     py -3.15 -m ouroboros.prose --check [FOLDER]   fail if a passage changed since the last commit is over the limit
@@ -10,9 +10,9 @@ their reference to their question's place, for Lalima to judge.
 FOLDER is the repository's root, the current folder by default. A passage is a paragraph or a list item, an item
 without the items nested in it; headings, tables and code blocks are left out. A passage's length counts the
 characters that a reader sees: its lines joined by spaces, without Director's inline notes, the comments of M and R
-in paired mode, HTML comments, anchors written in HTML, such as a glossary's term's, and the targets of links. A
-passage counts as changed when no Markdown file of the last commit holds a passage of the same text, so that a
-passage moved to another file is not counted.
+in paired mode, HTML comments, anchors written in HTML, and the targets of links. A passage counts as changed when no
+Markdown file of the last commit holds a passage of the same text, so that a passage moved to another file is not
+counted.
 
 - By default, for the review pass (AGENTS.core.md §1), the run lists each changed passage over 400 characters, about
   three lines of a wide window. Lalima restructures each, or keeps it where its length is right, such as a
@@ -25,8 +25,8 @@ passage moved to another file is not counted.
   links to or names by its path. A word counts by its stem, so that "lists" and "listed" are one word; the commonest
   words, such as "the", and the texts of links are left out. Lalima cuts a listed sentence to its conclusion, or
   keeps it where it is one already, or gives Director's words.
-- The default run then lists each section of the answer that has more than 3 sentences for each Markdown file that it
-  links to, the glossaries aside, a section running from one heading to the next. Such a section may explain what a
+- The default run then lists each section of the answer that has more than 2 sentences for each Markdown file that it
+  links to, the glossary aside, a section running from one heading to the next. Such a section may explain what a
   linked file explains, so that Director reads it twice (AGENTS.core.md §1, "The answer"). Lalima cuts it to what
   the file concludes, or keeps it where it says what no linked file does, such as the answer to a question of
   Director's. A table's rows count as no sentence, and a section that links to no file is not listed.
@@ -35,13 +35,12 @@ passage moved to another file is not counted.
   names a decision in a file of proposals/open/, as "3. Decision K1. The threshold" does, or to the section
   "Decisions that await Director" of open-questions.md. The place that the link leads to develops the decision, so
   the passage only says that the decision is asked for (AGENTS.core.md §1, "The answer"). Lalima cuts it to that.
-- The default run then lists each term of the glossaries, docs/glossary.md and ouroproject.glossary.md, that the
-  answer uses without ever linking to its entry, at its first use, since a term of the project's own is linked
-  (AGENTS.core.md §1, "The answer"). A glossary's terms are its headings of the deepest level. Where the answer uses
-  the term in the glossary's sense, Lalima links that first use alone; it never rewords a sentence to fit the
-  glossary. A use inside the text of a link to another place, such as a heading quoted there, is no use, since it
-  cannot be linked. A term that reads in its plain sense wherever it is used, such as "turn", is recorded in JUDGED.md
-  under the hash that the listing prints, and later runs leave it out.
+- The default run then lists each label, such as "D10", "DF1-A" or "option C", that the answer uses outside the text of
+  a link, at its first such use, since a reader who remembers no earlier turn does not know what the label stands for
+  (AGENTS.core.md §1, "The answer"). Lalima links it to the place that it names, says what it stands for, or drops it.
+  A label that a colon follows in its sentence is left out, as in "Decision D10 is implemented: each sum is exact",
+  which says what it stands for. A name that looks like a label, such as a product's, is recorded in JUDGED.md under
+  the hash that the listing prints, and later runs leave it out.
 - With --check, the run fails if a changed passage is over 500 characters, or if one that points to a decision is
   over 300. turn.py runs this check at the end of every turn, and in paired mode at the end of every sub-turn, there
   against the commit that the turn started from in place of the last commit.
@@ -82,7 +81,7 @@ import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from ouroboros import common, hygiene
+from ouroboros import common
 
 LISTED = 400
 """The length, in characters, over which a passage is listed: about three lines of a wide window."""
@@ -294,8 +293,7 @@ def words(text: str) -> frozenset[str]:
 
 def rows(path: str, text: str) -> list[Passage]:
     """The rows of the tables of the Markdown file at `path`, whose text is `text`, each as a passage of what a reader
-    sees of it, such as an entry of a glossary; a row without a word, such as the dashes under a table's head, is left
-    out."""
+    sees of it; a row without a word, such as the dashes under a table's head, is left out."""
     numbered = enumerate(marked(text).split("\n"), start=1)
     matched = ((number, ROW.match(line)) for number, line in numbered)
     shown = ((number, visible([row.group(1).replace("|", " ")])) for number, row in matched if row)
@@ -342,60 +340,22 @@ def restated(root: pathlib.Path) -> list[Restated]:
     return found
 
 
-GLOSSARIES = ("docs/glossary.md", "ouroproject.glossary.md")
-"""The glossaries whose terms the answer links to: the project's own, and the working agreement's."""
-
-
-QUALIFIER = re.compile(r"(?:in|of|for|at|on) \S")
-"""A part of a heading, after a comma, that qualifies the term before it rather than naming another, as in "model,
-in a test"."""
+LABEL = re.compile(r"(?<![\w./-])(?:[A-Z]{1,3}\d{1,2}(?:-[A-Z])?|[Oo]ption [A-Z])(?![\w-]|\.\w)")
+"""A label by which a project's files name a decision, a question or a part of a plan: one to three capital letters
+and a number, as "D10", with the letter of an option in some, as "DF1-A"; or an option's letter after the word
+"option"."""
 
 
 @dataclass(frozen=True, slots=True)
-class Unlinked:
-    """A term `term` of the glossary `glossary` that the answer uses at the line `line`, its first use, and never
-    links to its entry."""
-
-    line: int
-    term: str
-    glossary: str
-
-    @property
-    def text(self) -> str:
-        """The finding's text, under whose hash JUDGED.md lists a term judged to read in its plain sense: the term."""
-        return self.term
+class BareLabel(common.Located):
+    """A label, `text`, that the answer, `path`, uses at the line `line` without saying what it stands for."""
 
     def __str__(self) -> str:
-        found = f'"{self.term}" [{common.digest(self.term)}]'
-        return f"{common.ANSWER}:{self.line}: {found} is not linked to its entry in {self.glossary}"
-
-
-def entries(text: str) -> dict[str, str]:
-    """The terms of a glossary of text `text`, each with the anchor of its entry: the headings of the deepest level
-    that the glossary uses, its title aside, a heading that names several terms, separated by commas, giving each of
-    them."""
-    found = [heading for heading in common.headings(text) if heading.level > 1]
-    deepest = max((heading.level for heading in found), default=0)
-    terms: dict[str, str] = {}
-    for heading in found:
-        if heading.level == deepest:
-            named = [part for part in heading.title.split(", ") if not QUALIFIER.match(part)]
-            terms |= dict.fromkeys(named, hygiene.slug(heading.title))
-    return terms
-
-
-def term_pattern(term: str) -> re.Pattern[str]:
-    """What a use of `term` looks like: the term as a whole word, singular or plural, in any case where the term has
-    no capital letter, so that "ouroproject" matches "Ouroprojects", but "M" never matches "m". A term of over three
-    letters that ends in "s" may be a plural, as "docs" is, or a singular, as "loss" is, so it also matches the word
-    without its "s": "docs" matches "doc", and "loss" matches "losses" but not "loses"."""
-    singular = term.removesuffix("s") if len(term) > 3 else term
-    flags = re.IGNORECASE if term == term.lower() else 0
-    return re.compile(rf"(?<![\w./-])(?:{re.escape(term)}(?:s|es)?|{re.escape(singular)})(?![\w-]|\.\w)", flags)
+        return f'{self.path}:{self.line}: "{self.text}" [{common.digest(self.text)}] is outside a link'
 
 
 CODE = re.compile(r"`[^`]*`")
-"""A span of code, in which a word names code rather than a term."""
+"""A span of code, in which a word that looks like a label names code."""
 
 
 def blanked(pattern: re.Pattern[str], text: str) -> str:
@@ -404,69 +364,24 @@ def blanked(pattern: re.Pattern[str], text: str) -> str:
     return pattern.sub(lambda found: " " + "\n" * found[0].count("\n"), text)
 
 
-@dataclass(frozen=True, slots=True)
-class Term:
-    """A glossary's `term`, the `path` of its glossary, the `pattern` that finds its uses (term_pattern), and whether
-    the answer links to its entry, `linked`."""
-
-    term: str
-    path: str
-    pattern: re.Pattern[str]
-    linked: bool
-
-
-def answer_terms(answer: str, glossaries: Mapping[str, str]) -> list[Term]:
-    """The terms of `glossaries`, the texts of the glossaries by their paths, the longest first, each marked as linked
-    where an answer of text `answer` links to its entry. A term that names a path by a dot or a slash, such as
-    "open-questions.md" or "lalima/", also counts as linked where a link of the answer leads to that path or within
-    it, as to a heading of the file or to a file of the folder."""
-    terms = [(term, path, anchor) for path, text in glossaries.items() for term, anchor in entries(text).items()]
-    linked = set(LINK_TARGET.findall(answer))
-    found: list[Term] = []
-    for term, path, anchor in sorted(terms, key=lambda entry: -len(entry[0])):
-        names_path = ("." in term or "/" in term) and any(target.startswith(term) for target in linked)
-        found.append(Term(term, path, term_pattern(term), f"{path}#{anchor}" in linked or names_path))
-    return found
+def bare_labels_in(answer: str) -> list[BareLabel]:
+    """The labels that an answer of text `answer` uses in its passages outside code and outside the text of a link, each
+    at its first such use, in order. A label that a colon follows in its sentence is left out, since the sentence says
+    what it stands for."""
+    first: dict[str, BareLabel] = {}
+    for passage in passages(common.ANSWER, blanked(LINK, blanked(CODE, answer))):
+        for sentence in SENTENCE_END.split(passage.text):
+            for label in LABEL.findall(sentence.rpartition(":")[2]):
+                first.setdefault(label, BareLabel(common.ANSWER, passage.line, label))
+    return list(first.values())
 
 
-def unlinked_in(answer: str, glossaries: Mapping[str, str]) -> list[Unlinked]:
-    """The terms of `glossaries`, the texts of the glossaries by their paths, that an answer of text `answer` uses but
-    never links to (answer_terms), each at its first use, in the order of the answer's lines. A use inside a longer
-    term's use belongs to the longer term, so that "round of the cold read" holds no use of "cold read". Spans of code
-    are left out, and so are links, whose text can hold no second link, so that a linked "public ouroproject" holds
-    no use of "ouroproject"."""
-    terms = answer_terms(answer, glossaries)
-    first: dict[tuple[str, str], int] = {}
-    seen = blanked(LINK, blanked(CODE, answer))
-    units = passages(common.ANSWER, seen) + rows(common.ANSWER, seen)
-    for unit in sorted(units, key=lambda unit: unit.line):
-        claimed: list[range] = []
-        for found in terms:
-            for use in found.pattern.finditer(unit.text):
-                span = range(use.start(), use.end())
-                if any(span.start < other.stop and other.start < span.stop for other in claimed):
-                    continue
-                claimed.append(span)
-                if not found.linked:
-                    first.setdefault((found.term, found.path), unit.line)
-    return sorted((Unlinked(line, term, path) for (term, path), line in first.items()), key=lambda u: (u.line, u.term))
-
-
-LINK_TARGET = re.compile(r"\]\(([^)\s]+)\)")
-"""The target of a Markdown link."""
-
-
-def glossaries_of(root: pathlib.Path) -> dict[str, str]:
-    """The texts of the glossaries that the repository at `root` has, by their paths."""
-    return {name: (root / name).read_text() for name in GLOSSARIES if (root / name).is_file()}
-
-
-def unlinked(root: pathlib.Path) -> list[Unlinked]:
-    """The glossary terms that the answer of the repository at `root` uses but never links to, as `unlinked_in` says,
-    but for those that its JUDGED.md lists as read in their plain sense, such as "turn"; none where the repository has
+def bare_labels(root: pathlib.Path) -> list[BareLabel]:
+    """The labels that the answer of the repository at `root` uses without saying what they stand for, as
+    `bare_labels_in` finds them, but for the names that its JUDGED.md lists as no labels; none where the repository has
     no answer."""
     path = root / common.ANSWER
-    return unjudged(root, unlinked_in(path.read_text(), glossaries_of(root)) if path.is_file() else [])
+    return unjudged(root, bare_labels_in(path.read_text()) if path.is_file() else [])
 
 
 def git_paths(root: pathlib.Path, *arguments: str) -> list[str]:
@@ -579,8 +494,9 @@ def sections(text: str) -> list[Section]:
     ]
 
 
-CONCLUSION = 3
-"""The most sentences that a section of the answer has for each file that it links to without being listed."""
+CONCLUSION = 2
+"""The most sentences that a section of the answer has for each file that it links to without being listed: one that
+says what the file concludes, and one for a condition that Director needs (AGENTS.core.md §1, "The answer")."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -599,12 +515,12 @@ class LongSection:
 
 def long_sections_in(answer: str) -> list[LongSection]:
     """The sections of an answer of text `answer` that have more than CONCLUSION sentences for each Markdown file of the
-    repository that they link to, the glossaries and the answer itself aside. A link's text, which often quotes a
+    repository that they link to, the glossary and the answer itself aside. A link's text, which often quotes a
     heading such as "4. Decision K1. The threshold", ends no sentence."""
     found: list[LongSection] = []
     for section in sections(answer):
         linked = {path for path in TARGET.findall(section.body) if "://" not in path}
-        files = len(linked - {*GLOSSARIES, common.ANSWER})
+        files = len(linked - {common.GLOSSARY, common.ANSWER})
         read = passages(common.ANSWER, LINK.sub("a link", section.body))
         count = sum(len(SENTENCE_END.split(passage.text)) for passage in read)
         if files and count > CONCLUSION * files:
@@ -723,9 +639,7 @@ def listing(root: pathlib.Path, every: bool) -> int:
         common.finish("Prose", restated(root), f"sentences of {' or '.join(RESTATING)} that may restate a file")
         long = f"sections of {common.ANSWER} over {CONCLUSION} sentences for each file that they link to"
         common.finish("Prose", long_sections(root), long)
-        common.finish(
-            "Prose", unlinked(root), f"glossary terms that {common.ANSWER} uses without a link to their entry"
-        )
+        common.finish("Prose", bare_labels(root), f"labels that {common.ANSWER} uses outside a link")
         return 0
     all_passages = every_passage(root)
     long_passages = unjudged(root, [p for p in all_passages if len(p.text) > LISTED])
@@ -736,18 +650,18 @@ def listing(root: pathlib.Path, every: bool) -> int:
     return 0 if check_whole(root) else 1
 
 
-def unjudged[F: (Passage, Sentence, Unlinked)](root: pathlib.Path, findings: Sequence[F]) -> list[F]:
+def unjudged[F: (Passage, Sentence, BareLabel)](root: pathlib.Path, findings: Sequence[F]) -> list[F]:
     """The `findings` that the JUDGED.md of the repository at `root` does not list as judged acceptable."""
     return common.unjudged(root, "prose.py", findings, lambda finding: common.digest(finding.text))
 
 
 def hashes(root: pathlib.Path) -> frozenset[str]:
     """The hashes of every finding that the JUDGED.md of the repository at `root` may list for prose.py, judged or not:
-    the long passages, the long sentences, and the glossaries' terms."""
+    the long passages, the long sentences, and what looks like a label in any file, since a later answer may use it."""
     every = every_passage(root)
     found = [passage.text for passage in every if len(passage.text) > LISTED]
     found += [sentence.text for passage in every for sentence in sentences(passage)]
-    found += [term for glossary in glossaries_of(root).values() for term in entries(glossary)]
+    found += [label for passage in every for label in LABEL.findall(passage.text)]
     return frozenset(map(common.digest, found))
 
 

@@ -9,7 +9,7 @@ A second principle: every part of a definition, its name, its types, its represe
 ## All code
 
 - **One source for each fact.** A fact that several parts of the code depend on is defined once, and the others derive it from there. Where a fact must have two sources for a while, as during a port from one language to another, a test checks that the two agree, and the older source is removed once nothing uses it.
-- **Frozen code.** During a port, the older code may be kept as it is, as records (ouroproject.glossary.md, "record"), which the code checks do not read. So may the tests of it that do not change, and the code that a proposal's figures were computed with, such as a prototype or a checks script. Such code stays frozen, and only tests use it. hygiene.py refuses:
+- **Frozen code.** During a port, the older code may be kept as it is, as records, files that the project's pyproject.toml lists and that the code checks do not read. So may the tests of it that do not change, and the code that a proposal's figures were computed with, such as a prototype or a checks script. Such code stays frozen, and only tests use it. hygiene.py refuses:
   - a change that adds a line to a record of code, since deleting lines, or the whole file, is the one change allowed;
   - a file of code that becomes a record without being in the last commit;
   - an import of a record of code by a Python file that is neither a record nor in tests/;
@@ -79,7 +79,9 @@ A second principle: every part of a definition, its name, its types, its represe
     else values.head / total
   ```
 
-- **Tests.** Each rule is checked against an independent model or an independent quantity. Coverage is counted in rules, not in lines: every rule the code implements has a check that would fail if the rule broke, and every bug fixed gets a check that reproduces it. A check that restates the code, or that no plausible change could make fail, is removed rather than kept for its coverage.
+- **Tests.** Each rule is checked against an independent quantity, or against an independent model: a second program, written to be plainly right, whose results the test compares with the code's.
+  - Coverage is counted in rules, not in lines: every rule the code implements has a check that would fail if the rule broke, and every bug fixed gets a check that reproduces it.
+  - A check that restates the code, or that no plausible change could make fail, is removed rather than kept for its coverage.
 - **Files.** Every file ends with a newline, has LF line endings unless .gitattributes sets CRLF ones for it, as for a batch file, and is written through a temporary file when a program writes it.
   - hygiene.py checks the line endings of the repository's text files, and `edit.py lf` rewrites a file with LF ones.
   - Python's text mode writes CRLF line endings on Windows, so a Python program writes text with `newline="\n"`, as in `path.write_text(text, newline="\n")`, or writes bytes.
@@ -296,6 +298,6 @@ These rules govern every Python file of a project, and any Python in the documen
     - Some libraries lack full type information, and no package of type stubs supplies it. Pyright's strict mode then reports as partly unknown the type of every name computed from such a library. The mode's four rules on unknown types are then turned off: `reportUnknownMemberType`, `reportUnknownVariableType`, `reportUnknownArgumentType` and `reportUnknownLambdaType`.
     - Where most modules use such a library, the four rules are turned off in pyproject.toml, with a comment that names the library, such as JAX.
     - Otherwise each module that uses the library turns them off by a comment at its top, `# pyright: reportUnknownMemberType=false` for the first.
-  - docstrings.py, a shared file of the core group, checks the docstrings of classes and of functions of more than three lines, which ruff does not;
-  - conventions.py, a shared file of the core group, checks the rule on values that belong together: no tuple of fixed length in a signature, but one of type parameters alone, and no `NamedTuple`. It also refuses a body over the hard cap of "All code", "Length";
+  - docstrings.py checks the docstrings of classes and of functions of more than three lines, which ruff does not;
+  - conventions.py checks the rule on values that belong together: no tuple of fixed length in a signature, but one of type parameters alone, and no `NamedTuple`. It also refuses a body over the hard cap of "All code", "Length";
   - at each cleanup, mutation.py tests by mutation the tests of a project's own Python code, against "All code", "Tests" (AGENTS.recurring.md, "1. The cleanup").

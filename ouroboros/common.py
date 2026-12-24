@@ -48,6 +48,9 @@ COLD_READ = agent_file("COLD_READ.md")
 ANSWER = "LALIMA_ANSWER.md"
 """Lalima's answer, at the repository's root, which Director reads at each turn."""
 
+GLOSSARY = "docs/glossary.md"
+"""The project's glossary, whose terms are its headings of the deepest level."""
+
 CHECKPOINT = agent_file("CHECKPOINT.md")
 """The bookkeeping file of derived state, which holds the countdowns and the items for and from Ouroboros."""
 

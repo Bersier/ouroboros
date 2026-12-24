@@ -1,6 +1,6 @@
 # Working agreement: the independent design
 
-*The part of the working agreement that a project follows once Director has started an independent design in it: a version of the project's main design that Lalima develops on its own, unreviewed by Director, beside the work with Director. Kept in Ouroboros and copied into each project. It is read with AGENTS.core.md and AGENTS.md when AGENTS.md, "The project", has the item "Independent design", and it changes the filler turns of AGENTS.core.md §1.*
+*The part of the working agreement that a project follows once Director has started an independent design in it: a version of the project's main design that Lalima develops on its own, unreviewed by Director, beside the work with Director. Kept in Ouroboros and copied into each project. It is read with AGENTS.core.md and AGENTS.md when AGENTS.md, "The project", has the item "Independent design", and it changes the filler turns of AGENTS.filler.md.*
 
 ## 1. The project's part
 
@@ -11,7 +11,7 @@ Director starts an independent design on a proposal of the project, which gives 
 
 ## 2. The terms
 
-- When: in a filler turn, it takes the place of work ahead (AGENTS.core.md §1, "Filler turns"), after the queue's items that need nothing from Director. In any turn, it fills the wait for a run of the project's code, such as a training run, for no longer than the run lasts. The pacing of any turn applies to it.
+- When: in a filler turn, it takes the place of work ahead (AGENTS.filler.md, "1. Its work"), after the queue's items that need nothing from Director. In any turn, it fills the wait for a run of the project's code, such as a training run, for no longer than the run lasts. The pacing of any turn applies to it.
 - Apart: its design is in lalima/notes/independent-design.md, or in the folder lalima/notes/independent-design/ where several files suit it better. Its code is in a folder or a package of its own. Nothing that Director reviews rests on them. A finding reaches the work with Director only in a proposal, or a section of an answer, that says where the finding comes from and argues it again.
 - Free: Lalima may question Director's ideas, depart from them, and try variants of all kinds. The requirements of AGENTS.md's item are the only ones the design must meet.
 - Rigor: its code follows CONVENTIONS.md and passes the hooks. Each part states its check before the work, and a claim of performance is read off an executed run.

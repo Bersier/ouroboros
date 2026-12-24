@@ -14,7 +14,7 @@ Before Ouroboros, each project kept its own copy of these, and the copies drifte
 
 | What | Files | Group |
 | --- | --- | --- |
-| The shared part of the working agreement | AGENTS.core.md, the core; ouroproject.glossary.md, its terms; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director; COLD_READ.md, the brief of each round of the cold read | core |
+| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director; COLD_READ.md, the brief of each round of the cold read | core |
 | The code conventions | CONVENTIONS.md | core |
 | The settings of git and of editors | .gitignore; .gitattributes, by which git stores every text file with LF line endings; .editorconfig, by which an editor writes them so | core |
 | The license of Ouroboros's files | LICENSE, which a project receives as ouroboros/LICENSE ("License" below) | core |
@@ -29,7 +29,6 @@ A project that receives its files from Ouroboros, started by `ouroboros.Sync ini
 In every project, the agent's files sit in the folder lalima/: the shared files of the working agreement and Lalima's bookkeeping, such as CHECKPOINT.md. The root keeps:
 
 - what Director reads and writes at each turn, such as the answers;
-- ouroproject.glossary.md, the shared glossary, in which Director looks terms up;
 - AGENTS.md and CLAUDE.md, which an agent reads at its start, and the files that tools look for there, such as pyproject.toml.
 
 The working agreement thus has two parts: AGENTS.core.md, the same in every project, and each project's AGENTS.md, which says what the project is, how to read it, and its own rules.

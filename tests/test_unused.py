@@ -27,9 +27,8 @@ class UnusedTest(unittest.TestCase):
         cast = "val a = x.asInstanceOf[Int] // tested"
         docstring = "One case, narrowed."
         scala = f"object A extends B:\n  {cast}\n  /** {docstring} */\n  override def f: Int = 1\n"
-        term = common.digest("stamp")
         live = {
-            "prose.py": [common.digest(LONG), term],
+            "prose.py": [common.digest(LONG), common.digest("D10")],
             "conventions.py": [common.exact_digest(body.rstrip("\n")), common.digest(cast)],
             "docstrings.py": [common.digest(docstring)],
         }
@@ -37,13 +36,7 @@ class UnusedTest(unittest.TestCase):
         lines = [f"- {tool} {key}: kept" for tool, keys in live.items() for key in keys]
         lines += [f"- {tool} {gone}: a reason" for tool in (*live, "duplicates.py", "names.py", "a.Scanner")]
         judged = "\n".join(["# JUDGED", "", "*The findings.*", "", *lines, ""])
-        files = {
-            "a.md": LONG + "\n",
-            "b.py": body,
-            "c.scala": scala,
-            "docs/glossary.md": GLOSSARY,
-            common.JUDGED: judged,
-        }
+        files = {"a.md": f"{LONG}\n\nSee D10.\n", "b.py": body, "c.scala": scala, common.JUDGED: judged}
         with repository(files) as root:
             found = outcome(lambda: unused.dead_judgments(root, unused.current_hashes(root)))
             expected = [
@@ -56,11 +49,34 @@ class UnusedTest(unittest.TestCase):
             self.assertEqual(again.result, [])
             self.assertIn("mutation.py has no run here", again.printed)
 
+    def test_entries(self) -> None:
+        """A glossary's terms are its headings of the deepest level, outside code blocks; a heading of several terms
+        gives each, but for a part that qualifies the term before it."""
+        text = (
+            "# Glossary\n\n## Terms\n\n### stamp\n\nThe first line.\n\n### M, R\n\nThe agents.\n\n"
+            "### model, in a test\n\nA model.\n\n```\n### not a term\n```\n"
+        )
+        self.assertEqual(unused.entries(text), ["stamp", "M", "R", "model"])
+        self.assertEqual(unused.entries("# Glossary\n\n## placeholder\n\nA mark.\n"), ["placeholder"])
+        self.assertEqual(unused.entries("# Glossary\n"), [])
+
+    def test_term_pattern(self) -> None:
+        """A term matches as a whole word, singular or plural, in any case unless it holds a capital letter. A term of
+        over three letters that ends in "s", a plural or a singular, matches the word without its "s" too, beside its
+        own plural; a shorter one is a singular, which matches its plural."""
+        self.assertTrue(unused.term_pattern("ouroproject").search("Ouroprojects receive it."))
+        self.assertTrue(unused.term_pattern("full-price tokens").search("one full-price token"))
+        self.assertFalse(unused.term_pattern("M").search("5 m away"))
+        self.assertFalse(unused.term_pattern("turn").search("a turnstile, a re-turn, turn.py"))
+        self.assertTrue(unused.term_pattern("docs").search("one doc"))
+        self.assertTrue(unused.term_pattern("loss").search("two losses"))
+        self.assertFalse(unused.term_pattern("loss").search("it loses heat"))
+        self.assertTrue(unused.term_pattern("bus").search("two buses"))
+
     def test_terms(self) -> None:
-        """A glossary's entry is listed when its term is a single word in lower case, however many texts have it, and
+        """The glossary's entry is listed when its term is a single word in lower case, however many texts have it, and
         when fewer than three other texts have its term, singular or plural, the proposals and the bookkeeping aside.
-        A term of several words counts as used where its part before `of` is, and a copy of the shared glossary is
-        not read."""
+        A term of several words counts as used where its part before `of` is."""
         texts = {
             "docs/glossary.md": GLOSSARY,
             "a.md": "Two stamps, a round, and M.\n",
@@ -74,8 +90,7 @@ class UnusedTest(unittest.TestCase):
             'docs/glossary.md: the term "R", in fewer than 3 other files: 1',
         ]
         self.assertEqual(unused.doubtful_entries(texts), expected)
-        shared = "<!-- copy of ouroboros's x.md; edit it there. sha256:0123456789abcdef -->\n" + GLOSSARY
-        self.assertEqual(unused.doubtful_entries({"ouroproject.glossary.md": shared}), [])
+        self.assertEqual(unused.doubtful_entries({"a.md": "No glossary.\n"}), [])
 
     def test_files(self) -> None:
         """A proposal is listed when only the index and other proposals name it, and a reference when only the index
