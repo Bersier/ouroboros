@@ -214,6 +214,18 @@ py -3.15 -m ouroboros.build run ouroboros.Sync check oldproject
 
 The shared Scala files are Ouroboros's product, so they lie in src/main/scala/ouroboros here. In a project they are part of its checks, so they lie in src/test/scala/ouroboros, as vendored.txt's third column says. The libraries that they need are in checks.sbt, a shared file beside build.sbt, which sbt and build.py both read, so that a public ouroproject's public build.sbt names none of them.
 
+## Pushing the private repositories
+
+The script `push-private`, at Ouroboros's root, pushes Ouroboros and every ouroproject beside it to their remotes, each public ouroproject by its private repository alone. It runs in WSL, Linux or macOS, from any folder. Once a link to it is on the PATH, its name suffices:
+
+```bash
+ln -s "$PWD/push-private" ~/.local/bin/push-private
+push-private --dry-run
+push-private
+```
+
+The first command makes the link, and is run once, from Ouroboros's root. The second shows what would be pushed, and pushes nothing. A public repository is never pushed by the script, and push.py's docstring says what else is left out.
+
 ## Templates
 
 templates/ holds the files that `ouroboros.Sync init` writes into a new project, which are then the project's own, unlike the shared files, which stay copies of Ouroboros's.

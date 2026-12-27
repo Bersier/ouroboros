@@ -266,21 +266,28 @@ def committed_paths(root: pathlib.Path) -> frozenset[str] | None:
     return frozenset(path for path in done.stdout.decode().split("\0") if path) if done.returncode == 0 else None
 
 
-def texts_at(root: pathlib.Path, commit: str, paths: Sequence[str]) -> dict[str, str]:
-    """The texts of the files at `paths`, each of which `commit` of the repository at `root` holds, by their paths,
-    read in one call of git; a byte that is not UTF-8 is replaced by a mark."""
-    if not paths:
+def blob_contents(root: pathlib.Path, blobs: Sequence[str]) -> dict[str, bytes]:
+    """The bytes of `blobs`, the contents of files that git stores for the repository at `root`, by the names given
+    here, each a hash or `COMMIT:PATH`, read in one call of git."""
+    if not blobs:
         return {}
-    request = "".join(f"{commit}:{path}\n" for path in paths).encode()
+    request = "".join(f"{blob}\n" for blob in blobs).encode()
     output = subprocess.run(["git", "cat-file", "--batch"], cwd=root, input=request, capture_output=True, check=True)
-    texts: dict[str, str] = {}
+    contents: dict[str, bytes] = {}
     data, position = output.stdout, 0
-    for path in paths:
+    for blob in blobs:
         header_end = data.index(b"\n", position)
         end = header_end + 1 + int(data[position:header_end].split()[2])
-        texts[path] = data[header_end + 1 : end].decode(errors="replace")
+        contents[blob] = data[header_end + 1 : end]
         position = end + 1
-    return texts
+    return contents
+
+
+def texts_at(root: pathlib.Path, commit: str, paths: Sequence[str]) -> dict[str, str]:
+    """The texts of the files at `paths`, each of which `commit` of the repository at `root` holds, by their paths; a
+    byte that is not UTF-8 is replaced by a mark."""
+    contents = blob_contents(root, [f"{commit}:{path}" for path in paths])
+    return {path: contents[f"{commit}:{path}"].decode(errors="replace") for path in paths}
 
 
 def grown_paths(root: pathlib.Path) -> frozenset[str]:
@@ -418,6 +425,16 @@ def repositories_holding(folder: pathlib.Path, name: str) -> list[pathlib.Path]:
         inner = (path for path in sorted(project.iterdir()) if path.is_dir() and (path / name).is_file())
         found += [path for path in inner if full_project(path) == project.resolve()]
     return found
+
+
+MEMBERS = ("vendored.txt", "ouroboros.txt")
+"""The files that mark the projects that work together: Ouroboros holds the first, and each ouroproject the second."""
+
+
+def projects(folder: pathlib.Path) -> list[pathlib.Path]:
+    """The projects of `folder`, a folder of repositories, each by its repository, a public ouroproject by its private
+    one: Ouroboros, then the ouroprojects, in the order of their names."""
+    return [repository for mark in MEMBERS for repository in repositories_holding(folder, mark)]
 
 
 @dataclass(frozen=True, slots=True)

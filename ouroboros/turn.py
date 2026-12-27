@@ -16,19 +16,26 @@
    "Awaiting" and this project's name, as under "Awaiting Ouroboros" the changes that its sessions need in the shared
    files. The projects are those of the folder of repositories: Ouroboros, the repository that holds vendored.txt,
    and the ouroprojects, those that hold ouroboros.txt, a public ouroproject's being its private repository
-   (common.repositories_holding). A project's name is its folder's, whatever the case of its letters, and a public
+   (common.projects). A project's name is its folder's, whatever the case of its letters, and a public
    ouroproject's folder is the one that holds both of its repositories;
 4. under "From" and each other project's name, the instructions that its session left for this project's Lalima
    (AGENTS.core.md §3). They are the items under "For the ouroprojects" in the CHECKPOINT.md of its last commit that
    open with the name of this project's folder and a colon, as in "- newproject: Delete what repeats the core.". An
    instruction of this project's own that names no project beside it gets a notice, since no start prints it;
-5. at a turn whose step-back is due, the cold read's counts since the last step-back: the sentences from the one that
-   opens with "Cold read:" to the line's end, or to the turn's cost, which opens with "Cost:", in each line that
-   worklog.md gained since the commit that last reset the step-back's count. The
-   step-back is due when CHECKPOINT.md counts no turn left to it, and some to the cleanup of the whole project,
-   which otherwise puts it off. The totals by label follow: each count of those sentences is given with the label of
-   the item of AGENTS.core.md that the problems go against, as "5 §6 Claims", ended by a semicolon or a period, and the
-   start sums the counts of each label, the largest total first.
+5. at a turn whose step-back is due, what the step-back reads (AGENTS.recurring.md, "2. The step-back"). It is due when
+   CHECKPOINT.md counts no turn left to it, and some to the cleanup of the whole project, which otherwise puts it off.
+   The last step-back is the commit that last reset its count, and the start prints, since then:
+
+   - Director's messages, then Director's inline notes, from git's history, each with the day of its commit. A message
+     is a DIRECTOR_ANSWER.md as it stood when a turn ended, that is when a commit changed worklog.md, or as it stands
+     now if no turn has ended since. A note is one that a commit added to a file, none of the files that the commit
+     changed having held it before, so that a note which Lalima has since addressed and deleted is still found. In
+     Ouroboros, the messages and notes of every ouroproject follow its own;
+   - the cold read's counts: the sentences from the one that opens with "Cold read:" to the line's end, or to the
+     turn's cost, which opens with "Cost:", in each line that worklog.md gained;
+   - their totals by label: each count of those sentences is given with the label of the item of AGENTS.core.md that
+     the problems go against, as "5 §6 Claims", ended by a semicolon or a period, and the start sums the counts of each
+     label, the largest total first.
 
 `end`, from the repository's root:
 
@@ -443,6 +450,101 @@ def totals_by_label(counts: Sequence[str]) -> list[str]:
     return [f"{count} {label}" for label, count in ordered]
 
 
+MESSAGE = "DIRECTOR_ANSWER.md"
+"""Director's message, at the repository's root."""
+
+
+@dataclass(frozen=True, slots=True)
+class Change:
+    """What a `commit`, made on the day `day`, did to the file at `path`: git's names of the file's contents `before`
+    and `after` it, empty where there was no such file."""
+
+    commit: str
+    day: str
+    path: str
+    before: str
+    after: str
+
+
+LOGGED_COMMIT = re.compile(r"\x01(\w+) ([\d-]+)([^\x01]*)")
+"""A commit in the log that `changes_since` asks for: its hash, its day, and what it says of the files changed."""
+
+LOGGED_FILE = re.compile(r":(\d+) (\d+) (\w+) (\w+) \w\0([^\0]+)\0")
+"""A file changed, in that log: its modes, then its contents' hashes, before and after the commit, then its path."""
+
+
+def changes_since(root: pathlib.Path, date: str) -> list[Change]:
+    """What the commits of the repository at `root` made since `date`, or all of them where `date` is empty, did to
+    each file, the oldest commit first; the files in ignore/, Director's folder, are left out."""
+    since = [f"--since={date}"] if date else []
+    shape = ["--reverse", "--raw", "--no-abbrev", "--no-renames", "-z", "--format=%x01%H %cs"]
+    log = git_text(root, "log", *since, *shape, "--", ".", ":(exclude)ignore")
+
+    def blob(mode: str, name: str) -> str:
+        """The `name` of a file's contents, empty where its `mode` is of no file, or of another repository's commit."""
+        return name if mode.startswith(("100", "120")) else ""
+
+    return [
+        Change(commit[1], commit[2], file[5], blob(file[1], file[3]), blob(file[2], file[4]))
+        for commit in LOGGED_COMMIT.finditer(log)
+        for file in LOGGED_FILE.finditer(commit[3])
+    ]
+
+
+def messages_in(changes: Sequence[Change], texts: Mapping[str, str]) -> list[str]:
+    """Director's messages in `changes`, each after its day, `texts` giving the contents that are text: of the
+    versions committed until a turn ended, which a change of worklog.md shows, the last one alone."""
+    found: list[Change] = []
+    latest: Change | None = None
+    for _, group in itertools.groupby(changes, key=lambda change: change.commit):
+        changed = {change.path: change for change in group}
+        if MESSAGE in changed:
+            latest = changed[MESSAGE]
+        if latest is not None and not changed.keys().isdisjoint((common.WORKLOG, "worklog.md")):
+            found.append(latest)
+            latest = None
+    found += [latest] if latest is not None else []
+    said = [(change.day, texts.get(change.after, "").strip()) for change in found]
+    return [f"{day}: {message}" for day, message in said if message]
+
+
+def notes_in(changes: Sequence[Change], texts: Mapping[str, str]) -> list[str]:
+    """Director's inline notes that `changes` added, each once, after its day and its file, `texts` giving the contents
+    that are text: those that no file changed by the same commit held before it, a note that moves being no new one."""
+    found: dict[str, str] = {}
+    for _, group in itertools.groupby(changes, key=lambda change: change.commit):
+        changed = [change for change in group if change.path != MESSAGE]
+        held = {note for change in changed for note in common.WHOLE_NOTE.findall(texts.get(change.before, ""))}
+        for change in changed:
+            for note in common.WHOLE_NOTE.findall(texts.get(change.after, "")):
+                if note not in held:
+                    found.setdefault(note, f"{change.day}: {change.path}: {note}")
+    return list(found.values())
+
+
+def written_since(root: pathlib.Path, date: str) -> list[str]:
+    """Director's messages, then Director's inline notes, that the commits of the repository at `root` hold since
+    `date`, or from the first one where `date` is empty."""
+    changes = changes_since(root, date)
+    blobs = {blob for change in changes for blob in (change.before, change.after) if blob}
+    contents = common.blob_contents(root, sorted(blobs))
+    texts = {blob: text for blob, data in contents.items() if (text := common.decoded(data)) is not None}
+    return [*messages_in(changes, texts), *notes_in(changes, texts)]
+
+
+def show_step_back_reading(root: pathlib.Path) -> None:
+    """Prints what a step-back of the project whose repository is at `root` reads, as the module's docstring says."""
+    last = last_step_back(root)
+    date = git_text(root, "show", "--no-patch", "--format=%cI", last) if last else ""
+    for repository in [root, *(projects_beside(root) if is_ouroboros(root) else [])]:
+        heading = f"Director's messages and notes in {project_name(repository)} since the last step-back:"
+        print(heading, *(written_since(repository, date) or ["none"]), sep="\n")
+    counts = cold_reads_since(root, last)
+    print("The cold read's counts since the last step-back:", *(counts or ["none"]), sep="\n")
+    totals = totals_by_label(counts)
+    print("The cold read's totals by label since the last step-back:", *(totals or ["none"]), sep="\n")
+
+
 def count_down(root: pathlib.Path, since: str) -> None:
     """Lowers by one each countdown of CHECKPOINT.md, once per turn: not again when its count is already below that
     of the commit `since`, which the turn started from, and not at all when that commit counts none under its
@@ -587,7 +689,7 @@ def notes(root: pathlib.Path) -> list[str]:
     line being the one where the note opens."""
     found: list[str] = []
     for path in common.listed_files(root):
-        text = (hygiene.text_of(root / path) if path != "DIRECTOR_ANSWER.md" else None) or ""
+        text = (hygiene.text_of(root / path) if path != MESSAGE else None) or ""
         matches = common.WHOLE_NOTE.finditer(text)
         found.extend(f"{path}:{text.count('\n', 0, match.start()) + 1}: {match[0]}" for match in matches)
     return found
@@ -644,27 +746,25 @@ def cold_read(root: pathlib.Path, number: int) -> int:
     return 0
 
 
-MEMBERS = ("vendored.txt", "ouroboros.txt")
-"""The files that mark the projects that leave each other requests and instructions: Ouroboros holds the first, and
-each ouroproject the second."""
-
-
 def projects_beside(root: pathlib.Path) -> list[pathlib.Path]:
-    """The other projects of the folder of repositories that holds the one at `root`, each by its repository: Ouroboros,
-    then the ouroprojects, a public ouroproject by its private repository, in the order of their names. None where
-    `root` is neither, or where no other is beside it, as in a cloud session."""
-    if not any((root / mark).is_file() for mark in MEMBERS):
+    """The other projects of the folder of repositories that holds the one at `root`, as common.projects lists them.
+    None where `root` is no project's, or where no other is beside it, as in a cloud session."""
+    if not any((root / mark).is_file() for mark in common.MEMBERS):
         return []
-    folder = common.repositories(root)
-    found = [repository for mark in MEMBERS for repository in common.repositories_holding(folder, mark)]
+    found = common.projects(common.repositories(root))
     return [repository for repository in found if common.full_project(repository) != common.full_project(root)]
+
+
+def is_ouroboros(root: pathlib.Path) -> bool:
+    """Whether the repository at `root` is Ouroboros's, which holds vendored.txt."""
+    return (root / common.MEMBERS[0]).is_file()
 
 
 def project_name(root: pathlib.Path) -> str:
     """The name of the project whose repository is at `root`, by which the other projects name it: Ouroboros, whatever
     its folder, for the repository that holds vendored.txt, and otherwise the name of the project's folder, which for
     a public ouroproject holds both of its repositories."""
-    return "Ouroboros" if (root / MEMBERS[0]).is_file() else common.full_project(root).name
+    return "Ouroboros" if is_ouroboros(root) else common.full_project(root).name
 
 
 def requests(root: pathlib.Path) -> list[str]:
@@ -710,7 +810,7 @@ def instructions_for(root: pathlib.Path) -> dict[str, list[str]]:
     for other in projects_beside(root):
         left = instructions_left(common.committed_agent_file(other, "HEAD", common.CHECKPOINT))
         mine = [instruction.text for instruction in left if instruction.project.casefold() == name]
-        if mine or (other / MEMBERS[0]).is_file():
+        if mine or is_ouroboros(other):
             found[project_name(other)] = mine
     return found
 
@@ -729,21 +829,18 @@ def strays(root: pathlib.Path) -> list[str]:
 
 def start(root: pathlib.Path) -> int:
     """Prints what a turn of the repository at `root` reads first, as the module's docstring says."""
-    message = root / "DIRECTOR_ANSWER.md"
+    message = root / MESSAGE
     print(hygiene.text_of(message) if message.is_file() else "turn.py: no DIRECTOR_ANSWER.md")
     print("Inline notes:", *(notes(root) or ["none"]), sep="\n")
     asked = requests(root)
-    if asked or (root / MEMBERS[0]).is_file():
+    if asked or is_ouroboros(root):
         print(f"Awaiting {project_name(root)}:", *(asked or ["none"]), sep="\n")
     for source, left in instructions_for(root).items():
         print(f"From {source}:", *([f"- {instruction}" for instruction in left] or ["none"]), sep="\n")
     for notice in strays(root):
         print(notice)
     if step_back_due(counts_in(checkpoint_text(root))):
-        counts = cold_reads_since(root, last_step_back(root))
-        print("The cold read's counts since the last step-back:", *(counts or ["none"]), sep="\n")
-        totals = totals_by_label(counts)
-        print("The cold read's totals by label since the last step-back:", *(totals or ["none"]), sep="\n")
+        show_step_back_reading(root)
     return 0
 
 

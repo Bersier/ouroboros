@@ -633,6 +633,62 @@ class TurnTest(unittest.TestCase):
             (root / "lalima/CHECKPOINT.md").unlink()
             self.assertEqual(turn.last_step_back(root), reset)
 
+    def test_written_since(self) -> None:
+        """Director's messages and notes are read from the commits since a date, or from all of them. Of a message
+        committed twice before a turn ends, the last version alone is given, and a turn without a new message gives
+        none again; one that awaits its turn is given too. A note is given though it was deleted since, once, even
+        where it moved to another file; one of the message, one quoted in code, one in a file that is not text and one
+        in ignore/ are not notes."""
+        note = f"{OPEN}Why?|>"
+        steps: list[tuple[int, dict[str, str | bytes]]] = [
+            (1, {turn.MESSAGE: "Before.\n", "a.md": f"{OPEN}Old.|>\n", "b.md": "b\n"}),
+            (2, {common.WORKLOG: "One.\n"}),
+            (3, {turn.MESSAGE: "Go.\n", "a.md": f"A claim. {note}\n", "c.bin": b"\0" + note.encode()}),
+            (4, {turn.MESSAGE: f"Go on. {OPEN}Mine.|>\n", "ignore/a.md": f"{OPEN}Hidden.|>\n", "d.md": f"`{note}`\n"}),
+            (5, {"a.md": "A claim.\n", "b.md": f"b\n{note}\n"}),
+            (6, {common.WORKLOG: "Two.\n", "b.md": "b\n"}),
+            (7, {common.WORKLOG: "Three.\n"}),
+            (8, {turn.MESSAGE: "Next.\n"}),
+        ]
+        with repository({}) as root:
+            for day, files in steps:
+                for path, content in files.items():
+                    (root / path).parent.mkdir(exist_ok=True)
+                    (root / path).write_bytes(content if isinstance(content, bytes) else content.encode())
+                date = f"2026-11-0{day}T12:00:00Z"
+                with mock.patch.dict(os.environ, GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date):
+                    commit(root)
+            since = [f"2026-11-04: Go on. {OPEN}Mine.|>", "2026-11-08: Next.", f"2026-11-03: a.md: {note}"]
+            self.assertEqual(turn.written_since(root, "2026-11-02T18:00:00Z"), since)
+            before = ["2026-11-01: Before.", *since[:2], f"2026-11-01: a.md: {OPEN}Old.|>", since[2]]
+            self.assertEqual(turn.written_since(root, ""), before)
+
+    def test_step_back_reading(self) -> None:
+        """At a step-back, Ouroboros's start prints what Director wrote in each project, and an ouroproject's what
+        Director wrote in it alone."""
+        marks = {"ouroboros": "vendored.txt", "p": "ouroboros.txt", "q": "ouroboros.txt"}
+        files = {
+            f"{name}/{path}": text
+            for name, mark in marks.items()
+            for path, text in ((mark, ""), (common.CHECKPOINT, STEP_BACK.format(0)), (turn.MESSAGE, f"For {name}.\n"))
+        }
+        with repository(files) as folder:
+            for name in marks:
+                for command in (
+                    ["init", "-q"],
+                    ["config", "user.name", "T"],
+                    ["config", "user.email", "t@example.com"],
+                ):
+                    subprocess.run(["git", *command], cwd=folder / name, check=True)
+                commit(folder / name)
+            heading = "Director's messages and notes in {} since the last step-back:"
+            printed = outcome(lambda: turn.start(folder / "ouroboros")).printed
+            for name in ("Ouroboros", "p", "q"):
+                self.assertIn(f": For {name.lower()}.", listed(printed, heading.format(name), 1)[0])
+            alone = outcome(lambda: turn.start(folder / "p")).printed
+            self.assertIn(heading.format("p"), alone)
+            self.assertNotIn(heading.format("q"), alone)
+
     def test_step_back_due(self) -> None:
         """The step-back is due when its count reaches 0, unless a cleanup that is due too puts it off."""
         self.assertTrue(turn.step_back_due({"step-back": 0, "cleanup of the whole project": 3}))

@@ -1,0 +1,5 @@
+#!/bin/sh
+# Pushes every project's repository to its remote, but no public one, as ouroboros/push.py says. It runs from any folder,
+# and through a symbolic link: the package `ouroboros` is found beside this script, and -P keeps Python from taking one
+# in the current folder instead.
+PYTHONPATH="$(dirname "$(readlink -f "$0")")" exec python3 -P -m ouroboros.push "$@"
