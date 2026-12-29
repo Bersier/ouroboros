@@ -65,7 +65,7 @@ A command of `ouroboros.Sync` names a project by the name of its folder in the f
 build.py builds the Scala code offline, with the Scala version and the compiler options of build.sbt, and the libraries of build.sbt and checks.sbt. Its commands include:
 
 - `fetch`, which downloads what the build needs and the machine lacks;
-- `check`, which compiles the code and runs every check of it: the shared ones, in src/main/scala, such as the conventions' scanner, and those of Ouroboros's own code, in src/test/scala, such as `ouroboros.SyncCheck`;
+- `check`, which compiles the code and runs every check of it: the shared ones, in src/main/scala, such as the conventions' scanner, and those of Ouroboros's own code, in src/test/scala, such as `ouroboros.SyncCheck`. In a project, it leaves out a check of the project's own code that passed before on the same files;
 - `run`, which runs a program of the code, such as `ouroboros.Sync` in the sections below.
 
 The tests of Ouroboros's Python tools, in tests/, run with Python's unittest. These commands check the Scala code, then the Python tools:

@@ -6,7 +6,8 @@ project that receives it from Ouroboros.
     py -3.15 -m ouroboros.build                compile src/main/scala and src/test/scala
     py -3.15 -m ouroboros.build check          compile, then run every *Check object of src/main/scala
                                                and src/test/scala, ouroboros.ConventionsCheck included,
-                                               several at once, each one's output printed whole
+                                               several at once, each one's output printed whole,
+                                               but for those that passed before on the same files
     py -3.15 -m ouroboros.build run MAIN ARGS  compile, then run the object MAIN with ARGS
     py -3.15 -m ouroboros.build fetch          download what the build needs and the machine lacks
 
@@ -30,6 +31,24 @@ not in the cache, the newest cached build of the same version is used, and a not
 jar missing altogether is an error. The cache is COURSIER_CACHE if set, else coursier's default
 on the system. The JDK is BUILD_JDK if set, else the newest one in ~/.jdks that the release
 allows, else the `java` on PATH.
+
+`check` has each check's Java use two processors, and so runs one check for every two physical
+cores. A project may give Java other options for its checks in build.sbt, as sbt reads them:
+
+    Test / javaOptions ++= Seq("-XX:ActiveProcessorCount=1", "-XX:TieredStopAtLevel=1"),
+
+The first of these has each check use one processor, so that twice as many run at once. The second
+has Java compile with C1 alone, the quicker of its two just-in-time compilers. This suits many
+checks that each run a lot of code for less than a minute, where the work of the other one, C2,
+costs more than it saves. It slows down a check that spends its time in a few loops.
+
+A check that passed is not run again while no file that it may read has changed, as when a turn's
+commit repeats the checks that `turn.py check` ran (AGENTS.core.md §1). The files compared are
+those that git tracks or would track, but for the texts that the last steps of a turn rewrite,
+`UNREAD` below, which a project's own check may therefore not read. The Scala version, the
+options, the libraries and the JDK count too. The shared checks, those of the package `ouroboros`,
+read those texts and are always run. The passes are recorded in out/scala/passed, and once that
+file is deleted, every check is run again.
 
 A program that `check` or `run` starts finds, in the environment variable BUILD_PYTHON, the Python
 that runs this file, with which it can run a project's Python tools, as ouroboros.Sync does.
@@ -92,6 +111,8 @@ class Settings:
     """The options that build.sbt gives the compiler, in its order."""
     libraries: list[Module]
     """The libraries that every .sbt file at the root declares, those that they depend on left out."""
+    check_options: list[str]
+    """The options that build.sbt gives Java for the checks, by `Test / javaOptions`, in its order."""
 
     @property
     def release(self) -> int:
@@ -104,15 +125,22 @@ def settings() -> Settings:
     their names, as sbt reads them."""
     text = (ROOT / "build.sbt").read_text()
     version = common.SCALA_VERSION.search(text)
-    options = re.search(r"scalacOptions\s*\+\+=\s*Seq\((.*?)\)", text, re.S)
-    if not version or not options:
+    options = listed(text, "scalacOptions")
+    if not version or options is None:
         sys.exit("build.sbt: no scalaVersion or scalacOptions found")
     declared = "\n".join(file.read_text() for file in sorted(ROOT.glob("*.sbt")))
     libraries = [
         Module(m.group(1), common.artifact(m), m.group(4) or version.group(2))
         for m in common.LIBRARY.finditer(declared)
     ]
-    return Settings(version.group(2), re.findall(r'"([^"]+)"', options.group(1)), libraries)
+    return Settings(version.group(2), options, libraries, listed(text, r"Test\s*/\s*javaOptions") or [])
+
+
+def listed(text: str, setting: str) -> list[str] | None:
+    """The strings that the build.sbt `text` adds to the setting whose name the pattern `setting` matches, as
+    `setting ++= Seq("a", "b")`; None if it adds none so."""
+    found = re.search(rf"{setting}\s*\+\+=\s*Seq\((.*?)\)", text, re.DOTALL)
+    return re.findall(r'"([^"]+)"', found.group(1)) if found else None
 
 
 def cache() -> pathlib.Path:
@@ -327,11 +355,17 @@ def heap(programs: int) -> str:
     return f"-XX:MaxRAMPercentage={60 / programs:g}"
 
 
-def checks_at_once() -> int:
-    """How many checks run at once: one for every two physical cores, and at least one. The rule assumes that a check
-    keeps about two threads busy, its own and those by which Java compiles it and frees its memory, so that the checks
-    together use about as many threads as the machine has physical cores (CONVENTIONS.md, "Runs")."""
-    return max(1, common.physical_cores() // 2)
+PROCESSORS = "-XX:ActiveProcessorCount="
+"""The option, followed by a number, by which Java runs as on a machine of that many processors: it sets how many
+threads compile the program and free its memory."""
+
+
+def checks_at_once(options: Sequence[str]) -> int:
+    """How many checks run at once, at least one, where Java gets the `options`, the last of which to give a number of
+    processors holds: as many as have that number of physical cores each, so that the checks together use about as many
+    threads as the machine has physical cores (CONVENTIONS.md, "Runs")."""
+    each = [int(option.removeprefix(PROCESSORS)) for option in options if option.startswith(PROCESSORS)][-1]
+    return max(1, common.physical_cores() // each)
 
 
 @dataclass(frozen=True, slots=True)
@@ -350,6 +384,8 @@ class Toolchain:
     """The standard library's jars."""
     libraries: list[str]
     """The jars of the build's libraries, those of the standard library left out."""
+    check_options: list[str]
+    """The options that Java gets for the checks, two processors each unless a later one says otherwise."""
 
 
 def toolchain(sbt: Settings) -> Toolchain:
@@ -364,6 +400,7 @@ def toolchain(sbt: Settings) -> Toolchain:
         compiler=jars("org.scala-lang", "scala3-compiler_3", scala, located),
         library=library,
         libraries=[jar for jar in dict.fromkeys(libraries) if jar not in library],
+        check_options=[f"{PROCESSORS}2", *sbt.check_options],
     )
 
 
@@ -451,9 +488,9 @@ def environment() -> dict[str, str]:
     return {**common.without_git_locations(os.environ), "BUILD_PYTHON": sys.executable}
 
 
-def failed_checks(java: Sequence[str], names: Sequence[str], env: Mapping[str, str]) -> list[str]:
-    """The checks among `names` that fail, each run by the command `java` followed by its name, `checks_at_once` of
-    them at once. Each one's output is printed whole, in the order of `names`, both of its streams in one."""
+def failed_checks(java: Sequence[str], names: Sequence[str], env: Mapping[str, str], at_once: int) -> list[str]:
+    """The checks among `names` that fail, each run by the command `java` followed by its name, `at_once` of them at
+    once. Each one's output is printed whole, in the order of `names`, both of its streams in one."""
 
     def run(name: str) -> subprocess.CompletedProcess[str]:
         """Runs the check `name` to its end, keeping its output."""
@@ -469,12 +506,53 @@ def failed_checks(java: Sequence[str], names: Sequence[str], env: Mapping[str, s
         )
 
     failed: list[str] = []
-    with ThreadPoolExecutor(checks_at_once()) as pool:
+    with ThreadPoolExecutor(at_once) as pool:
         for name, done in zip(names, pool.map(run, names), strict=True):
             print(done.stdout, end="", flush=True)
             if done.returncode != 0:
                 failed.append(name)
     return failed
+
+
+UNREAD = (f"{common.AGENT_FOLDER}/", "proposals/", "DIRECTOR_ANSWER.md", common.ANSWER, "open-questions.md")
+"""The files and the folders of the texts that the last steps of a turn rewrite, which only the shared checks read."""
+
+
+def state_digest(tools: Toolchain) -> str:
+    """A digest of all that decides whether a project's own check passes: the toolchain, and each file that git tracks
+    or would track, by its path and its contents, but for those of UNREAD."""
+    digest = hashlib.sha256(repr(tools).encode())
+    for path in common.listed_files(ROOT):
+        if not path.startswith(UNREAD):
+            digest.update(f"\0{path}\0{hashlib.sha256((ROOT / path).read_bytes()).hexdigest()}".encode())
+    return digest.hexdigest()
+
+
+def passed_before(digest: str) -> set[str]:
+    """The checks that out/scala/passed records as passed on the files and the toolchain of `digest`."""
+    record = OUT / "passed"
+    lines = record.read_text().splitlines() if record.is_file() else []
+    return set(lines[1:]) if lines[:1] == [digest] else set()
+
+
+def check(tools: Toolchain, env: Mapping[str, str]) -> int:
+    """Builds the code, runs its checks but for those that passed before, and records those that pass, unless a file
+    changed meanwhile. Returns the exit status, 1 if a check fails."""
+    digest = state_digest(tools)
+    cp = build(tools)
+    names = check_objects()
+    skipped = {name for name in passed_before(digest) & set(names) if not name.startswith("ouroboros.")}
+    wanted = [name for name in names if name not in skipped]
+    at_once = checks_at_once(tools.check_options)
+    failed = failed_checks([tools.java, heap(at_once), *tools.check_options, *UTF8, "-cp", cp], wanted, env, at_once)
+    if skipped:
+        print(f"build.py: checks that passed before on the same files, not run again: {len(skipped)}")
+    if failed:
+        print("failed: " + ", ".join(failed))
+    if state_digest(tools) == digest:
+        passed = [name for name in names if name not in failed]
+        common.write_through(OUT / "passed", "".join(f"{line}\n" for line in [digest, *passed]).encode())
+    return 1 if failed else 0
 
 
 def main(argv: list[str]) -> int:
@@ -487,16 +565,12 @@ def main(argv: list[str]) -> int:
     if argv == ["fetch"]:
         return fetch(sbt)
     tools = toolchain(sbt)
+    if argv == ["check"]:
+        return check(tools, environment())
     cp = build(tools)
     if not argv:
         return 0
-    env = environment()
-    if argv[0] == "check":
-        failed = failed_checks([tools.java, heap(checks_at_once()), *UTF8, "-cp", cp], check_objects(), env)
-        if failed:
-            print("failed: " + ", ".join(failed))
-        return 1 if failed else 0
-    return subprocess.run([tools.java, heap(1), "-cp", cp, *argv[1:]], env=env, check=False).returncode
+    return subprocess.run([tools.java, heap(1), "-cp", cp, *argv[1:]], env=environment(), check=False).returncode
 
 
 if __name__ == "__main__":

@@ -60,11 +60,14 @@ BUILD_SBT = """lazy val root = (project in file("."))
       "-deprecation",
       "-release:25",
     ),
+    Test / javaOptions ++= Seq("-XX:TieredStopAtLevel=1"),
   )
 """
 """The build.sbt of the project of a scratch machine, in the layout of Ouroboros's own."""
 
-SETTINGS = build.Settings(version="3.9.0", options=["-deprecation", "-release:25"], libraries=[])
+SETTINGS = build.Settings(
+    version="3.9.0", options=["-deprecation", "-release:25"], libraries=[], check_options=["-XX:TieredStopAtLevel=1"]
+)
 """The settings of BUILD_SBT."""
 
 INSPECTOR = build.Module("org.scala-lang", "scala3-tasty-inspector_3", "3.9.0")
@@ -77,10 +80,11 @@ TOOLS = build.Toolchain(
     compiler=["compiler.jar", "interfaces.jar"],
     library=["library.jar"],
     libraries=[],
+    check_options=["-XX:ActiveProcessorCount=2", "-XX:TieredStopAtLevel=1"],
 )
 """A toolchain for SETTINGS whose files are only named, since stand-ins alone read them."""
 
-CHECKS = ["ouroboros.ACheck", "ouroboros.BCheck"]
+CHECKS = ["ouroboros.ACheck", "shapes.BCheck"]
 """The checks of a project, by their fully qualified names."""
 
 
@@ -270,7 +274,7 @@ class SettingsTest(Machine):
         sbt = self.root / "project" / "build.sbt"
         sbt.write_text(BUILD_SBT.replace('"3.9.0"', '"3.9.1"').replace('      "-release:25",\n', ""), newline="\n")
         changed = build.settings()
-        self.assertEqual(changed, build.Settings(version="3.9.1", options=["-deprecation"], libraries=[]))
+        self.assertEqual(changed, replace(SETTINGS, version="3.9.1", options=["-deprecation"]))
         self.assertEqual(changed.release, 17)
         for setting in ("scalaVersion", "scalacOptions"):
             sbt.write_text(BUILD_SBT.replace(setting, "name"), newline="\n")
@@ -301,7 +305,14 @@ class SettingsTest(Machine):
             build.Module("org.slf4j", "slf4j-api", "2.0.17"),
             build.Module("org.typelevel", "cats-core_3", "2.13.0"),
         ]
-        self.assertEqual(build.settings(), build.Settings(SETTINGS.version, SETTINGS.options, expected))
+        self.assertEqual(build.settings(), replace(SETTINGS, libraries=expected))
+
+    def test_check_options(self) -> None:
+        """build.sbt may give Java options for the checks, by `Test / javaOptions`, or none."""
+        sbt = self.root / "project" / "build.sbt"
+        lines = BUILD_SBT.splitlines(keepends=True)
+        sbt.write_text("".join(line for line in lines if "javaOptions" not in line), newline="\n")
+        self.assertEqual(build.settings(), replace(SETTINGS, check_options=[]))
 
 
 class CacheTest(Machine):
@@ -476,6 +487,7 @@ class FetchTest(Machine):
             compiler=jars[:1],
             library=jars[1:3],
             libraries=[jars[3], jars[0]],
+            check_options=TOOLS.check_options,
         )
         self.assertEqual(build.toolchain(settings), expected)
         self.assertEqual(self.cached(CENTRAL, f"{LIBRARY}.jar").read_bytes(), LIBRARY.encode())
@@ -709,18 +721,37 @@ class MainTest(Machine):
     """The commands of build.py, stand-ins answering for its toolchain, its build, its fetch and the programs that it
     starts."""
 
+    def setUp(self) -> None:
+        """Sets the machine up, with a project whose files are those of `listed`. Where both checks run, the first one
+        ends after the second if `is_first_last`."""
+        super().setUp()
+        self.listed = ["README.md", "LALIMA_ANSWER.md", "lalima/STATE.md"]
+        for path in self.listed:
+            self.change(path)
+        build.OUT.mkdir(parents=True)
+        self.enterContext(mock.patch.object(common, "listed_files", self.files))
+        self.is_first_last = False
+
+    def files(self, _root: pathlib.Path) -> list[str]:
+        """Stands in for common.listed_files, in a folder that is no git repository."""
+        return self.listed
+
+    def change(self, path: str, text: str = "") -> None:
+        """Writes `text` in the project's file at `path`."""
+        written(self.root / "project" / path, text.encode())
+
     def commanded(self, argv: list[str], statuses: Mapping[str, int] | None = None) -> Outcome:
         """What build.py does given `argv`, where the toolchain chosen is TOOLS, the build gives the classpath
         "classes", the checks are CHECKS, a fetch exits with the status 7, the machine has 8 physical cores, and each
         program started exits with the status that `statuses` gives the main class that its command names, else 0. A
-        program whose output build.py reads writes the last word of its command, and the first check ends last. The
-        programs started are in the order of their commands, since the checks start at once."""
+        program whose output build.py reads writes the last word of its command. The programs started are in the order
+        of their commands, since the checks start at once."""
         exits = statuses or {}
         second_ended = threading.Event()
 
         def program(command: list[str], *, check: bool, **options: object) -> subprocess.CompletedProcess[str]:
             """Stands in for subprocess.run."""
-            if command[-1] == CHECKS[0]:
+            if self.is_first_last and command[-1] == CHECKS[0]:
                 self.assertTrue(second_ended.wait(timeout=10))
             done = finished(command, next((exits[part] for part in command if part in exits), 0), check)
             if options.get("stdout") == subprocess.PIPE:
@@ -762,20 +793,57 @@ class MainTest(Machine):
         """`check` runs the checks at once, each on the classes built, with a fourth of the programs' heap on 8 cores,
         in the repository's root. It prints each one's output in the checks' order, whichever ends first, then names
         the checks that fail, and fails if one does."""
-        options = ["-XX:MaxRAMPercentage=15", *build.UTF8, "-cp", "classes"]
+        self.is_first_last = True
+        options = ["-XX:MaxRAMPercentage=15", *TOOLS.check_options, *build.UTF8, "-cp", "classes"]
         started = [Started([TOOLS.java, *options, name], build.ROOT, self.variables()) for name in CHECKS]
         outputs = "".join(f"{name} ran\n" for name in CHECKS)
-        failing = self.commanded(["check"], {"ouroboros.BCheck": 1})
-        failed = outputs + "failed: ouroboros.BCheck\n"
+        failing = self.commanded(["check"], {"shapes.BCheck": 1})
+        failed = outputs + "failed: shapes.BCheck\n"
         self.assertEqual(failing, Outcome(1, failed, started, True, [SETTINGS]))
         self.assertEqual(self.commanded(["check"]), Outcome(0, outputs, started, True, [SETTINGS]))
 
+    def checks_run(self, statuses: Mapping[str, int] | None = None) -> list[str]:
+        """The checks that `check` runs, each exiting with the status that `statuses` gives it, else 0."""
+        return [started.command[-1] for started in self.commanded(["check"], statuses).started]
+
+    def test_passed_before(self) -> None:
+        """A check that passed is not run again, as a line says, while the files that it may read stay the same; a
+        shared check always is. The texts that the last steps of a turn rewrite do not count. A file changed or added
+        has every check run again, and so has another toolchain."""
+        self.assertEqual([self.checks_run(), self.checks_run()], [CHECKS, CHECKS[:1]])
+        said = "ouroboros.ACheck ran\nbuild.py: checks that passed before on the same files, not run again: 1\n"
+        self.assertEqual(self.commanded(["check"]).printed, said)
+        self.change("LALIMA_ANSWER.md", "changed")
+        self.change("lalima/STATE.md", "changed")
+        self.assertEqual(self.checks_run(), CHECKS[:1])
+        self.change("README.md", "changed")
+        self.assertEqual([self.checks_run(), self.checks_run()], [CHECKS, CHECKS[:1]])
+        self.change("added.txt")
+        self.listed.append("added.txt")
+        self.assertEqual([self.checks_run(), self.checks_run()], [CHECKS, CHECKS[:1]])
+        with mock.patch.dict(globals(), TOOLS=replace(TOOLS, scala="3.9.1")):
+            self.assertEqual(self.checks_run(), CHECKS)
+
+    def test_not_recorded(self) -> None:
+        """A check that failed is run again, and so is one that ran while a file changed, whose pass may be of the
+        file as it was or as it became."""
+        failing = {CHECKS[1]: 1}
+        self.assertEqual([self.checks_run(failing), self.checks_run(failing), self.checks_run()], [CHECKS] * 3)
+        self.assertEqual(self.checks_run(), CHECKS[:1])
+        self.change("README.md", "first")
+        digests = [build.state_digest(TOOLS), "changed"]
+        with mock.patch.object(build, "state_digest", side_effect=digests):
+            self.assertEqual(self.checks_run(), CHECKS)
+        self.assertEqual(self.checks_run(), CHECKS)
+
     def test_at_once(self) -> None:
-        """One check runs for every two physical cores, and at least one; the programs that run at once share 60 % of
-        the memory."""
+        """As many checks run at once as have, each, as many physical cores as the last option on processors gives
+        Java, and at least one; the programs that run at once share 60 % of the memory."""
+        two, one = "-XX:ActiveProcessorCount=2", "-XX:ActiveProcessorCount=1"
         for cores, checks in ((1, 1), (2, 1), (3, 1), (8, 4), (16, 8)):
             with mock.patch.object(common, "physical_cores", return_value=cores):
-                self.assertEqual(build.checks_at_once(), checks)
+                self.assertEqual(build.checks_at_once([two, "-Xss8m"]), checks)
+                self.assertEqual(build.checks_at_once([two, one]), cores)
         shares = ["-XX:MaxRAMPercentage=60", "-XX:MaxRAMPercentage=15", "-XX:MaxRAMPercentage=7.5"]
         self.assertEqual([build.heap(programs) for programs in (1, 4, 8)], shares)
 
