@@ -32,7 +32,8 @@
      changed having held it before, so that a note which Lalima has since addressed and deleted is still found. In
      Ouroboros, the messages and notes of every ouroproject follow its own;
    - the cold read's counts: the sentences from the one that opens with "Cold read:" to the line's end, or to the
-     turn's cost, which opens with "Cost:", in each line that worklog.md gained;
+     turn's cost, which opens with "Cost:", in each line that worklog.md gained, each followed by the items nested
+     under the line, the problems that the rounds reported as most important;
    - their totals by label: each count of those sentences is given with the label of the item of AGENTS.core.md that
      the problems go against, as "5 §6 Claims", ended by a semicolon or a period, and the start sums the counts of each
      label, the largest total first.
@@ -426,11 +427,22 @@ from the one that opens with "Cold read:" to the line's end, or to the turn's co
 
 def cold_reads_since(root: pathlib.Path, commit: str) -> list[str]:
     """The cold read's counts in each line that the worklog.md of the repository at `root` gained since `commit`, or
-    in each of its lines where `commit` is empty: the line's date, then its sentence that opens with "Cold read:". A
-    line without that sentence, such as one of another session's work, is left out."""
+    in each of its lines where `commit` is empty: the line's date, then its sentence that opens with "Cold read:",
+    then, each on a line of its own, the items nested under it, which are the problems that the rounds reported. A
+    line without that sentence, such as one of another session's work, is left out, with its items."""
     old = set(common.committed_agent_file(root, commit, common.WORKLOG).splitlines())
-    entries = (COLD_READ.match(line) for line in worklog_lines(root) if line not in old)
-    return [f"{entry[1]}: {entry[2]}" for entry in entries if entry]
+    found: list[str] = []
+    kept = False
+    for line in worklog_lines(root):
+        if line.startswith("  "):
+            if kept:
+                found[-1] += f"\n{line}"
+            continue
+        entry = COLD_READ.match(line) if line not in old else None
+        kept = entry is not None
+        if entry:
+            found.append(f"{entry[1]}: {entry[2]}")
+    return found
 
 
 LABELED = re.compile(r"(\d+) (§\d+(?: [^;.]+?)?)\s*(?=[;.]|$)")

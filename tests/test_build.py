@@ -594,12 +594,14 @@ class BuildTest(Machine):
 
     def run_compiler(self, command: list[str], *, check: bool) -> subprocess.CompletedProcess[str]:
         """Stands in for the Scala compiler that `command` runs: writes into the folder of classes a class for each
-        source, and exits with `status`."""
-        self.commands.append(command)
+        source, and exits with `status`. The command is kept as the compiler reads it, each source named in the file
+        that its last argument gives after an `@` taking that argument's place, without its quotes."""
+        listing = pathlib.Path(command[-1].removeprefix("@")).read_text().splitlines()
+        sources = [str(pathlib.Path(line.strip('"'))) for line in listing]
+        self.commands.append([*command[:-1], *sources])
         classes = pathlib.Path(command[command.index("-d") + 1])
-        for source in command:
-            if source.endswith(".scala"):
-                (classes / pathlib.Path(source).with_suffix(".class").name).write_bytes(b"")
+        for source in sources:
+            (classes / pathlib.Path(source).with_suffix(".class").name).write_bytes(b"")
         return finished(command, self.status, check)
 
     def source(self, path: str, time: int, text: str = "object A\n") -> pathlib.Path:

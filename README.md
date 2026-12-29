@@ -14,7 +14,7 @@ Before Ouroboros, each project kept its own copy of these, and the copies drifte
 
 | What | Files | Group |
 | --- | --- | --- |
-| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director; COLD_READ.md, the brief of each round of the cold read | core |
+| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director, and the names that misname a thing; COLD_READ.md, the brief of each round of the cold read | core |
 | The code conventions | CONVENTIONS.md | core |
 | The settings of git and of editors | .gitignore; .gitattributes, by which git stores every text file with LF line endings; .editorconfig, by which an editor writes them so | core |
 | The license of Ouroboros's files | LICENSE, which a project receives as ouroboros/LICENSE ("License" below) | core |

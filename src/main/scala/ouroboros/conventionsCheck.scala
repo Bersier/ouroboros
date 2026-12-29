@@ -15,6 +15,8 @@ import java.nio.file.{Files, Path}
   *   - a docstring's opening and closing marks on lines of their own;
   *   - a docstring before every definition whose body spans more than three lines, no body of more than [[hardCap]]
   *     logical lines ([[logicalLines]]), and no line longer than [[longestLine]] characters;
+  *   - a docstring that documents each parameter of a class or a trait, its type parameters included, but those
+  *     marked `override` ([[parameterViolations]]);
   *   - no tuple in a signature, but one of type parameters alone ([[tupleViolations]]);
   *   - no local `var`: a `var` is a field of a class, a trait or an object ([[localVarViolations]]);
   *   - no value reached by its position, as a tuple's `._1` ([[positionViolations]]);
@@ -22,7 +24,8 @@ import java.nio.file.{Files, Path}
   * Comments, string literals (their interpolations included), and character literals are blanked out before the
   * brackets and the definitions are checked, so that what they hold does not count. In Markdown files, the code blocks
   * tagged `scala` are checked by the same rules, and every other block of several lines by the bracket rules, as
-  * CONVENTIONS.md, "Brackets", requires, but for blocks tagged `json` or `text`.
+  * CONVENTIONS.md, "Brackets", requires, but for blocks tagged `json` or `text`. The Markdown files that the project's
+  * pyproject.toml lists among its records ([[records]]) are left out, as by the shared Python tools.
   *
   * Run with `--long`, it lists instead each body of more than [[softCap]] logical lines that JUDGED.md does not list
   * as judged acceptable, with the hash to record there, for a cleanup to judge (CONVENTIONS.md, "All code", "Length").
@@ -168,13 +171,49 @@ object ConventionsCheck:
     Report(fileCount = files.length, violations = files.flatMap(violationsIn))
 
   /**
+    * The table `[tool.ouroboros]` of a pyproject.toml, its text up to the next table the first group.
+    */
+  private val ouroborosTable = """(?ms)^\[tool\.ouroboros\][ \t]*$(.*?)(?=^\[|\z)""".r
+
+  /**
+    * The setting `records` of that table, a list of texts, with what stands between the brackets the first group.
+    */
+  private val recordList =
+    """(?m)^records[ \t]*=[ \t]*\[((?:[\s,]|#[^\n]*|"[^"\\\n]*"|'[^'\n]*')*)\]""".r
+
+  /**
+    * A comment, or a text in either quote, in that list, the text the first or the second group.
+    */
+  private val listedText = """#[^\n]*|"([^"\n]*)"|'([^'\n]*)'""".r
+
+  /**
+    * The glob patterns of the project's records, the files that it keeps as they are, which the pyproject.toml of the
+    * repository at [[root]] lists under `[tool.ouroboros]`, as common.py's `records` reads them; none without that
+    * file or that list. A list of another form than the texts in quotes that common.py accepts is an error, rather
+    * than read as empty.
+    */
+  private[ouroboros] def records(root: Path): List[String] =
+    val settings = root.resolve("pyproject.toml").nn
+    val text = if Files.isRegularFile(settings) then Files.readString(settings).nn.replace("\r\n", "\n") else ""
+    val table = ouroborosTable.findFirstMatchIn(text).fold("")(_.group(1).nn)
+    recordList.findFirstMatchIn(table) match
+      case Some(list) =>
+        val texts = listedText.findAllMatchIn(list.group(1).nn).toList
+        texts.flatMap(found => Option(found.group(1)).orElse(Option(found.group(2))))
+      case None if table.linesIterator.exists(_.startsWith("records")) =>
+        throw IllegalStateException(s"${settings.toString}: the setting `records` is not a plain list of texts")
+      case None => Nil
+
+  /**
     * The Markdown files of the repository at [[root]], those that git tracks or would track and that the working tree
-    * holds, without ignore/, Director's folder, which Lalima does not read. A file deleted but not yet staged is left
-    * out, though git still lists it. Each file's path is [[root]]'s followed by the file's path in the repository. A
-    * failure of git, as outside a repository, is an error, so that no run passes having read no Markdown file.
+    * holds, without ignore/, Director's folder, which Lalima does not read, and without the project's [[records]]. A
+    * file deleted but not yet staged is left out, though git still lists it. Each file's path is [[root]]'s followed by
+    * the file's path in the repository. A failure of git, as outside a repository, is an error, so that no run passes
+    * having read no Markdown file.
     */
   private[ouroboros] def markdownFiles(root: Path): List[File] =
-    val process = ProcessBuilder("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md")
+    val listing = List("git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.md")
+    val process = ProcessBuilder((listing ::: records(root).map(pattern => s":(exclude,glob)$pattern"))*)
       .directory(root.toAbsolutePath.nn.toFile)
       .redirectErrorStream(true)
       .start()
@@ -286,6 +325,7 @@ object ConventionsCheck:
       ::: traitMethodViolations(file, text)
       ::: bracketViolations(file, text)
       ::: definitionViolations(file, text)
+      ::: parameterViolations(file, text)
       ::: lengthViolations(file, text)
       ::: localVarViolations(file, text)
       ::: positionViolations(file, text)
@@ -314,13 +354,17 @@ object ConventionsCheck:
       case _ => part.trim
 
   /**
+    * The modifiers that may open the declaration of a definition or of a class, as a regular expression.
+    */
+  private val modifiers =
+    """((private|protected|final|override|inline|implicit|transparent|sealed|abstract|case|open|into)"""
+      + """(\[\w+\])?\s+)*"""
+
+  /**
     * The start of a trimmed line that declares a definition, a class, a trait, an enum or an enum's case with
     * fields, after its modifiers.
     */
-  private val signedStart =
-    val modifiers = """((private|protected|final|override|inline|implicit|transparent|sealed|abstract|case|open)"""
-      + """(\[\w+\])?\s+)*"""
-    raw"""^$modifiers(def|class|trait|enum)\s|^case\s+[A-Z]\w*\s*[\[(](?!.*=>)""".r
+  private val signedStart = raw"""^$modifiers(def|class|trait|enum)\s|^case\s+[A-Z]\w*\s*[\[(](?!.*=>)""".r
 
   /**
     * A declaration's signature.
@@ -725,6 +769,72 @@ object ConventionsCheck:
     (ofDefinitions ::: long).sortBy(_.line)
 
   /**
+    * The start of a trimmed line that declares a class or a trait, after its modifiers.
+    */
+  private val classStart = raw"""^$modifiers(class|trait)\s""".r
+
+  /**
+    * What may stand between the name or the type parameters of a class and its parameters: the modifier of its
+    * constructor.
+    */
+  private val constructorModifier = """^\s*((private|protected)(\[\w+\])?\s*)?""".r
+
+  /**
+    * A parameter's declaration, its modifiers the first group, then its name, the second, then its colon.
+    */
+  private val parameterName =
+    """^\s*((?:(?:using|implicit|private|protected|override|final|inline|val|var)(?:\[\w+\])?\s+)*)(\w+)\s*:""".r
+
+  /**
+    * The contents of the parameter lists that [[text]] opens with, blanks between them skipped.
+    */
+  private def parameterLists(text: String): List[String] =
+    val trimmed = text.trim
+    if !trimmed.startsWith("(") then Nil
+    else
+      val end = closing(trimmed, 0)
+      trimmed.slice(1, end) :: parameterLists(trimmed.drop(end + 1))
+
+  /**
+    * The names of the parameters that the [[signature]] of a class or a trait declares, but those marked `override`,
+    * which the definition that they implement documents, and those without a name, as in `(using Ordering[A])`.
+    */
+  private def ownParameters(signature: String): List[String] =
+    val typed = typeParameterList.findFirstMatchIn(signature).map(found => closing(signature, found.end - 1) + 1)
+    val named = """\b(class|trait)\s+\w+""".r.findFirstMatchIn(signature).map(_.end)
+    val rest = constructorModifier.replaceFirstIn(signature.drop(typed.orElse(named).getOrElse(signature.length)), "")
+    parameterLists(rest).flatMap(topLevelParts).flatMap(parameterName.findFirstMatchIn).collect:
+      case found if !found.group(1).nn.contains("override") => found.group(2).nn
+
+  /**
+    * The docstring that ends just above the line [[line]] of the [[lines]], blank lines and annotations skipped; empty
+    * if there is none.
+    */
+  private def docstringAbove(lines: Array[String], line: Int): String =
+    val above = lines.take(line).reverse.dropWhile(l => l.isBlank || l.trim.startsWith("@"))
+    if !above.headOption.exists(_.trim.endsWith("*/")) then ""
+    else
+      val inside = above.takeWhile(l => !l.trim.startsWith("/**"))
+      inside.reverse.mkString("\n")
+
+  /**
+    * The rule of CONVENTIONS.md, "Scala", "Docstrings", that each parameter of a class or a trait is documented, over
+    * the [[text]] of one [[file]]: the docstring of each has a line `@tparam` for each type parameter, and a line
+    * `@param` for each other parameter but those marked `override`.
+    */
+  private def parameterViolations(file: File, text: String): List[Violation] =
+    val lines = text.split("\n", -1)
+    val code = String(codeOnly(text)).split("\n", -1)
+    code.indices.toList.filter(line => classStart.findFirstIn(code(line).trim).nonEmpty).flatMap: line =>
+      val signature = signatureFrom(code, line).text
+      val docstring = docstringAbove(lines, line)
+      val required = typeParameters(signature).toList.sorted.map(name => s"@tparam $name")
+        ::: ownParameters(signature).map(name => s"@param $name")
+      val missing = required.filter(tag => s"(?m)\\Q$tag\\E\\b".r.findFirstIn(docstring).isEmpty)
+      Option.when(missing.nonEmpty):
+        Violation(file, line + 1, s"parameters without documentation: ${missing.mkString(", ")}")
+
+  /**
     * The rule that a docstring's marks stand on lines of their own: the line that opens a docstring holds its
     * opening mark alone, and the line that closes it holds its closing mark alone.
     */
@@ -904,8 +1014,11 @@ object ConventionsCheck:
   private final case class Opened(bracket: Char, line: Int)
 
   /**
-    * A scan of the brackets of the [[text]] of one [[file]], its comments and literals blanked, that records the
-    * violations of the bracket rules as it moves on.
+    * A scan of the brackets of a file that records the violations of the bracket rules as it moves on.
+    *
+    * @param file the file, which the violations name
+    * @param text its text, whose comments and literals the scan blanks
+    * @param lexing how to tell these comments and literals
     */
   private final class Brackets(file: File, text: String, lexing: Lexing):
     private val found = Found(file)

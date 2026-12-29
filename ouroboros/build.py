@@ -391,7 +391,11 @@ def empty(folder: pathlib.Path) -> None:
 
 def run_compiler(tools: Toolchain, kind: str, dest: pathlib.Path, extra: list[str], files: list[pathlib.Path]) -> None:
     """Compiles the source set `kind`, whose sources are `files`, into `dest`, with the classpath `extra` beside the
-    library, every warning an error; a failed compile stops the build, naming the set."""
+    library, every warning an error; a failed compile stops the build, naming the set. The compiler reads the names of
+    the sources from a file beside `dest`, which it takes as `@FILE`, since Windows limits a command to 32,767
+    characters, fewer than a few hundred paths may have."""
+    listing = OUT / f"{kind}.sources"
+    common.write_through(listing, "".join(f'"{file.as_posix()}"\n' for file in files).encode())
     cmd = [
         tools.java,
         "-cp",
@@ -403,7 +407,7 @@ def run_compiler(tools: Toolchain, kind: str, dest: pathlib.Path, extra: list[st
         classpath(*tools.library, *extra),
         *tools.options,
         "-Werror",
-        *map(str, files),
+        f"@{listing}",
     ]
     if subprocess.run(cmd, check=False).returncode != 0:
         sys.exit(f"compiling {kind} failed")

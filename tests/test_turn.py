@@ -600,9 +600,10 @@ class TurnTest(unittest.TestCase):
         checkpoint = "# CHECKPOINT\n\n*The state.*\n\nTurns to the next step-back: {}.\n{}"
         lines = [
             "- 2026-11-01: Work. Cold read: 3 problems, 3 reported: 3 fragments.",
-            "- 2026-11-02: The step-back. Cold read: 5 problems, 5 reported: 5 fragments.",
-            "- 2026-11-03: Work. Cold read: 12 problems: 10 §6 Claims; 2 §6 Words. Cost: 4 points of the 5-hour limit.",
-            "- 2026-11-04: From another session: a rule changed.",
+            "- 2026-11-02: The step-back. Cold read: 5 problems, 5 reported: 5 fragments.\n  - First round, §2: old.",
+            "- 2026-11-03: Work. Cold read: 12 problems: 10 §6 Claims; 2 §6 Words. Cost: 4 points of the 5-hour limit."
+            "\n  - First round, §6 Words: a label alone.\n  - Second round, §6 Claims: a limit left out; declined.",
+            "- 2026-11-04: From another session: a rule changed.\n  - A detail.",
         ]
         with repository({"a.txt": "a\n"}) as root:
 
@@ -621,7 +622,10 @@ class TurnTest(unittest.TestCase):
             record(0, 4, "\n- A task.\n")
             reset = turn.git_text(root, "rev-parse", "HEAD~2")
             self.assertEqual(turn.last_step_back(root), reset)
-            since = ["2026-11-03: Cold read: 12 problems: 10 §6 Claims; 2 §6 Words."]
+            reported = (
+                "  - First round, §6 Words: a label alone.\n  - Second round, §6 Claims: a limit left out; declined."
+            )
+            since = [f"2026-11-03: Cold read: 12 problems: 10 §6 Claims; 2 §6 Words.\n{reported}"]
             self.assertEqual(turn.cold_reads_since(root, reset), since)
             self.assertEqual(len(turn.cold_reads_since(root, "")), 3)
             printed = io.StringIO()

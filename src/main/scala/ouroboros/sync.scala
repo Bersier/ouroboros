@@ -649,7 +649,10 @@ object Sync:
     .toMap
 
   /**
-    * A file's move from one path to another.
+    * A file's move.
+    *
+    * @param from its path before the move
+    * @param to its path after it
     */
   private[ouroboros] final case class Move(from: String, to: String) derives CanEqual
 

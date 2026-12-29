@@ -10,7 +10,7 @@ Read these files:
 
 - DIRECTOR_ANSWER.md, Director's message, and LALIMA_ANSWER.md, Lalima's answer;
 - the files that these two link to, the project's glossary aside, since each text must be clear to a reader who never opens it;
-- lalima/CLAUDISMS.md, the phrases of Lalima's that Director finds unnatural;
+- lalima/CLAUDISMS.md, the phrases and the names of Lalima's that Director finds unnatural;
 - lalima/AGENTS.core.md, the rules that Lalima follows, as the file now stands. Judge what you read against its §6, "Writing", and against the item "The answer" of its §1.
 
 ## Round 1. The words and the sentences
@@ -52,6 +52,8 @@ Report only the problems you are confident in, in two parts:
 2. Then the most important problems, of any kind, each with its label. Among them, report:
    - any passage that repeats more of a linked file than its conclusion needs. The first part counts it too, under §1 The answer;
    - any passage that Director, an expert, could skip without loss: a detail that is obvious, a remark or a reference that the document's results do not need, or a point made twice. The first part does not count it.
+
+A section on a linked file is meant to be little more than a link. Do not report it for leaving out the file's conclusion, or a limit, an exception or a remaining part that the file states, unless Director could decide wrongly without it.
 
 A passage that reports a decision implemented as decided needs only the decision's label and what now holds, as in "Decision HX2 is implemented: each cleanup lists the frozen code". Do not report it for lacking more.
 

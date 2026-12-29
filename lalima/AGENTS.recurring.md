@@ -119,7 +119,7 @@ It questions the path too:
 - whether boundaries should move rather than each part be optimized within them;
 - whether another approach, the inverted problem, another field's solution, or bypassing the problem would serve better.
 
-At the turn where the step-back is due, `turn.py start` prints what it reads since the last one: what Director wrote, then the counts of the cold read's problems.
+At the turn where the step-back is due, `turn.py start` prints what it reads since the last one: what Director wrote, then the counts of the cold read's problems, each turn's followed by the problems that its rounds reported as most important.
 
 It first reads Director's messages and inline notes, in Ouroboros those of every ouroproject, for each correction that repeats a rule already in the files. Writing such a rule again would change nothing, so the step-back suggests, for each:
 
@@ -131,13 +131,13 @@ It judges by what each correction says, never by their number, which also falls 
 
 It then reads the counts of the cold read's problems in the worklog lines since the last step-back, with their totals by the label of the item that the problems go against.
 
-Last, it reads the problems that the cold read reported as most important in those turns, and sorts them by kind. A kind is narrower than an item of the core: "a label of an earlier turn used alone" is a kind of problem against the item "§6 The review pass". The step-back makes a suggestion for:
+Last, it reads the problems that the cold read reported as most important in those turns, the items under the worklog's lines (AGENTS.core.md §1), and sorts them by kind. A kind is narrower than an item of the core: "a label of an earlier turn used alone" is a kind of problem against the item "§6 The review pass". The step-back makes a suggestion for:
 
 - the kind reported in the most turns, if it was reported in two turns or more;
 - any other kind reported in most of those turns, those reported in the most turns first.
 
 The cold read is no authority: a kind gets a suggestion only where Lalima judges its reports legitimate, by what Director has said or by what the rule concerned is for, and the suggestion says which.
 
-A suggestion is a check that would catch the kind (AGENTS.core.md §4, "Tools"), or the rule rewritten so that it is followed. Where the reports cannot be read, the step-back judges from the counts alone, and says so.
+A suggestion is a check that would catch the kind (AGENTS.core.md §4, "Tools"), or the rule rewritten so that it is followed. Where a turn's line has no such items, the step-back judges that turn from its counts alone, and says so.
 
 The answer opens with at most five concrete suggestions or issues, each with its reason.

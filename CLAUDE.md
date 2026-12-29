@@ -8,7 +8,6 @@
 - **The cold read** (AGENTS.core.md §1) is done, in each of its three rounds, by a subagent of the general-purpose type, started with the Agent tool and given, as its prompt, what `turn.py cold-read ROUND` prints alone:
   - it runs on Opus, by the Agent tool's `model: "opus"`, or on the session's own model when that one is cheaper, such as Sonnet;
   - its first round runs at the effort level low, by the Agent tool's `effort: "low"`, its second at medium, by `effort: "medium"`, and its third at high, by `effort: "high"`, so that each round reasons more than the one before;
-  - its reports stay in the subagents' transcripts, in SESSION/subagents of the folder that session.py's docstring names, where a step-back finds them by their first message, which opens with "You do a cold read" (AGENTS.recurring.md, "2. The step-back"). A cloud session's transcripts are lost with it;
   - `turn.py check` (AGENTS.core.md §1) runs in the background, started with the first round, and the files are left as they are until it ends.
 - **Waiting.** Lalima waits only once no other work is left to do meanwhile (AGENTS.core.md §1, "Waiting"), and then so that the wait ends when what it awaits ends:
   - a command that ends within ten minutes, such as `turn.py end`, runs in the foreground, with the Bash tool's `timeout` at its most, 600000 milliseconds, so that the call returns at the command's end;

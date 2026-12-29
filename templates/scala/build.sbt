@@ -27,7 +27,6 @@ lazy val root = (project in file("."))
       "-Ydebug-pos",
       "-Yexplicit-nulls",
       "-deprecation",
-      "-experimental",
       "-explain",
       "-feature",
       "-language:strictEquality",

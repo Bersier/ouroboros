@@ -31,6 +31,12 @@ object ScannerCheck:
     Case(name = name, fileName = "sample.scala", text = sample(lines*), expected = Some(expected))
 
   /**
+    * A case named [[name]] whose sample, of the [[lines]], in a file named sample.scala, yields no violation.
+    */
+  private def allowed(name: String)(lines: String*): Case =
+    Case(name = name, fileName = "sample.scala", text = sample(lines*), expected = None)
+
+  /**
     * A case named [[name]] whose sample, of the [[lines]], in a Markdown file named sample.md, yields the one violation
     * that [[expected]] is part of, or none if it is empty.
     */
@@ -106,11 +112,10 @@ object ScannerCheck:
       "object A31:",
       "  val c = z.asInstanceOf[String] + \"//\" + w",
     ),
-    Case(
-      name = "a position named in a string, a comment, or as a longer name",
-      fileName = "sample.scala",
-      text = sample("object A29:", "  val s = \"a._1\" // the pair's ._2", "  val t = row._10 + row._1st"),
-      expected = None,
+    allowed("a position named in a string, a comment, or as a longer name")(
+      "object A29:",
+      "  val s = \"a._1\" // the pair's ._2",
+      "  val t = row._10 + row._1st",
     ),
     breaking("two closers within one line, one violation", "of line 3 but does not start its line; ')' closes")(
       "object A27:",
@@ -133,6 +138,31 @@ object ScannerCheck:
     Case(name = "a capital file name", fileName = "Clean.scala", text = clean, expected = Some("file name starts")),
     breaking("a capital value", "the name Big starts")("object A9:", "  val Big = 5"),
     breaking("a docstring's mark", "docstring's opening line")("/** A sample.", "  */", "object A10"),
+    breaking("a class's parameters without documentation", "documentation: @tparam B, @param y, @param z")(
+      "/**",
+      "  * A class.",
+      "  *",
+      "  * @tparam A documented",
+      "  * @param x documented",
+      "  * @param yes a name that opens with another's",
+      "  */",
+      "final class A39[+A, B <: Seq[A]] private[sample] (",
+      "  x: Map[A, B],",
+      "  private val y: Int = f(1, 2),",
+      ")(using z: Ordering[A]) extends Base[A](x)",
+    ),
+    breaking("a trait without a docstring", "documentation: @tparam F")("trait A40[F[_]]"),
+    allowed("parameters that need no documentation: of an override, without a name, of a method, of an enum")(
+      "/**",
+      "  * A class.",
+      "  */",
+      "@annotation.nowarn",
+      "case class A41(override val x: Int)(using Ordering[Int]) extends Base(x):",
+      "  def f[B](b: B): B = b",
+      "class A42",
+      "enum A43[A]:",
+      "  case One(a: A)",
+    ),
     breaking("an undocumented method", "has no docstring")(
       "object A12:",
       "  def g(x: Int): Int =",
@@ -141,27 +171,29 @@ object ScannerCheck:
       "    val r = q + 1",
       "    r + 1",
     ),
-    Case(
-      name = "an override without a docstring",
-      fileName = "sample.scala",
-      text = sample(
-        "trait T17:",
-        "  /**",
-        "    * The double.",
-        "    */",
-        "  def twice(x: Int): Int",
-        "object A17 extends T17:",
-        "  override def twice(x: Int): Int =",
-        "    val s = x * 2",
-        "    val t = s / 2",
-        "    val u = t * 2",
-        "    u",
-      ),
-      expected = None,
+    allowed("an override without a docstring")(
+      "trait T17:",
+      "  /**",
+      "    * The double.",
+      "    */",
+      "  def twice(x: Int): Int",
+      "object A17 extends T17:",
+      "  override def twice(x: Int): Int =",
+      "    val s = x * 2",
+      "    val t = s / 2",
+      "    val u = t * 2",
+      "    u",
     ),
     breaking("a tuple result", "a tuple in")("object A13:", "  def t(x: Int): (Int, Int) = (x, x)"),
     breaking("a tuple parameter", "a tuple in")("object A32:", "  def u(seen: Set[(Code, Code)]): Int = seen.size"),
-    breaking("a tuple field", "a tuple in")("final case class A33(corners: (Int, Int))"),
+    breaking("a tuple field", "a tuple in")(
+      "/**",
+      "  * A box.",
+      "  *",
+      "  * @param corners its corners",
+      "  */",
+      "final case class A33(corners: (Int, Int))",
+    ),
     breaking("a tuple member", "a tuple in")("object A34:", "  val pair: (Int, String) = (1, \"a\")"),
     breaking("a tuple type", "a tuple in")("object A35:", "  type Pair = (Int, Int)"),
     breaking("a named tuple", "a tuple in")("object A36:", "  def v[A](p: (sub: A, sup: A)): A = p.sub"),
@@ -170,28 +202,29 @@ object ScannerCheck:
       "  def indexed[A](xs: Seq[A]): Seq[(A, Int)] = xs.zipWithIndex",
     ),
     breaking("a nested tuple", "a tuple in")("object A38:", "  def w[A, B](p: (A, (B, Int))): A = p match"),
-    Case(
-      name = "tuples of type parameters, function types, and tuples in bodies",
-      fileName = "sample.scala",
-      text = sample(
-        "final class Box[A](a: A):",
-        "  /**",
-        "    * Zips.",
-        "    */",
-        "  def zip[B](bs: Seq[B]): Seq[(A, B)] =",
-        "    val pairs: Seq[(A, Int)] = Seq((a, 1))",
-        "    val (first, second) = (pairs, bs)",
-        "    bs.map(b => (a, b))",
-        "  def f(g: (Int, Int) => Int, h: (A, B) ?=> Int): Int = g(1, 2)",
-        "  def k(x: Int = f((1, 2))): Int = x",
-        "  type Both[C, D] = (C, D)",
-      ),
-      expected = None,
+    allowed("tuples of type parameters, function types, and tuples in bodies")(
+      "/**",
+      "  * A box.",
+      "  *",
+      "  * @tparam A the type of what it holds",
+      "  * @param a what it holds",
+      "  */",
+      "final class Box[A](a: A):",
+      "  /**",
+      "    * Zips.",
+      "    */",
+      "  def zip[B](bs: Seq[B]): Seq[(A, B)] =",
+      "    val pairs: Seq[(A, Int)] = Seq((a, 1))",
+      "    val (first, second) = (pairs, bs)",
+      "    bs.map(b => (a, b))",
+      "  def f(g: (Int, Int) => Int, h: (A, B) ?=> Int): Int = g(1, 2)",
+      "  def k(x: Int = f((1, 2))): Int = x",
+      "  type Both[C, D] = (C, D)",
     ),
     breaking("a long body", "a body of 26 logical lines")(longBody*),
-    Case(name = "a body spread over many lines", fileName = "sample.scala", text = sample(spreadBody*), None),
+    allowed("a body spread over many lines")(spreadBody*),
     breaking("a long body with a nested method", "a body of 26 logical lines")(nestedBody*),
-    Case(name = "a long pattern match of short cases", fileName = "sample.scala", text = sample(longMatch*), None),
+    allowed("a long pattern match of short cases")(longMatch*),
     breaking("a pattern match with one long case", "a case of 27 logical lines")(longCase*),
     breaking("a long line", "over 120")("object A15:", s"  val e = \"${"x" * 120}\""),
     markdown("a Scala block of Markdown", Some("no trailing comma"))(
@@ -261,6 +294,32 @@ object ScannerCheck:
     if listed == List("kept.md", "new.md") then Nil else List(s"the Markdown files listed: ${listed.mkString(", ")}")
 
   /**
+    * The failures of the reading of the project's records: a Markdown file that a pattern of pyproject.toml matches is
+    * not listed, at any depth under a `**`, whereas a `*` stays within a folder's name; the list may span lines, hold
+    * comments, and use either quote; a `records` of another table is not the project's; and a list of anything but
+    * texts is an error.
+    */
+  private def recordFailures: List[String] =
+    val folder = Files.createTempDirectory("scannerCheck").nn
+    git(folder, "init", "--quiet")
+    val kept = List("own.md", "talks/one/two/original.md")
+    for name <- "saved/a.md" :: "saved/deep/b.md" :: "talks/one/original.md" :: kept do
+      Files.createDirectories(folder.resolve(name).nn.getParent): Unit
+      Files.writeString(folder.resolve(name), "# A\n"): Unit
+    val settings = folder.resolve("pyproject.toml").nn
+    val lists = "records = [\n  \"saved/**\", # a \"comment\"\n  'talks/*/original.md',\n]\n"
+    val other = "[tool.other]\nrecords = [\"own.md\"]\n\n"
+    Files.writeString(settings, s"$other[tool.ouroboros]\n$lists\n[tool.last]\n"): Unit
+    val paths = ConventionsCheck.markdownFiles(folder).map(file => folder.relativize(file.toPath).toString)
+    val listed = paths.map(_.replace('\\', '/'))
+    Files.writeString(settings, "[tool.ouroboros]\nrecords = [1]\n"): Unit
+    val refused = scala.util.Try(ConventionsCheck.records(folder)).isFailure
+    List(
+      Option.when(listed != kept)(s"the Markdown files but the records: ${listed.mkString(", ")}"),
+      Option.when(!refused)("a list of records that holds a number is read"),
+    ).flatten
+
+  /**
     * The failures of the listing of long bodies: a body of 16 logical lines is listed, with the hash that common.py's
     * `exact_digest` gives its text, 0e20df23ec99, until the hashes judged include it; one of 15 is not listed, nor
     * one of 16 in a copy of a shared file, whose first line is a stamp; and JUDGED.md's hashes are read under the
@@ -293,6 +352,6 @@ object ScannerCheck:
   def main(args: Array[String]): Unit =
     Failures.report(
       checkName = "ScannerCheck",
-      failures = cases.flatMap(failuresOf) ::: listingFailures ::: longFailures,
+      failures = cases.flatMap(failuresOf) ::: listingFailures ::: recordFailures ::: longFailures,
       summary = n => s"${cases.size.toString} cases, $n failures",
     )

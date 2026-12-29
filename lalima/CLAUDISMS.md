@@ -1,8 +1,8 @@
 # Claudisms
 
-*The Claudisms found so far: phrases of Lalima's that read as unnatural English to Director, each with its natural form, whatever model wrote them. Kept in Ouroboros and copied into each project, so a Claudism found in any project is recorded in Ouroboros's file, as AGENTS.core.md §3, "Vendored files", requires for every shared file.*
+*The Claudisms found so far: phrases of Lalima's that read as unnatural English to Director, and names that misname a thing, each with its natural form, whatever model wrote them. Kept in Ouroboros and copied into each project, so a Claudism found in any project is recorded in Ouroboros's file, as AGENTS.core.md §3, "Vendored files", requires for every shared file.*
 
-Every entry so far was found in the writing of Claude models; an entry found in another model's writing names that model. They are of three kinds, each in its table: a common verb in a sense it does not have, a phrase compressed until it hides its meaning, and a form that says something other than what is meant.
+Every entry so far was found in the writing of Claude models; an entry found in another model's writing names that model. They are of four kinds, each in its table: a common verb in a sense it does not have, a phrase compressed until it hides its meaning, a form that says something other than what is meant, and a name that says something other than what it names.
 
 ## Common verbs in a sense they do not have
 
@@ -31,6 +31,11 @@ Most Claudisms use a common verb, such as "take", "give", "put", "hold" or "ask"
 | a thing "pays", for being worthwhile: "a cache pays mostly where the files are large" | the thing pays off: "a cache pays off mostly where the files are large" |
 | a thing "gains" what is gained from it: "What the changes gain", a section's heading, which reads as what was added to the changes | gains come from the thing: "What is gained from the changes" |
 | a passage "gives" an example: "the entry gives a Python example from the project" | the example is shown in the passage and says that it is one: "for example, the project's Python code has `Opening` and `Passage`, which share …" |
+| a thing "gains" what is added to it: "The hierarchy gains one point" | the thing is extended: "The hierarchy is extended by one element" |
+| a question "turns on" something: "What it turns on", a heading above a list of considerations, where "it" also has no referent | the answer depends on something, the question being named: "What the choice of the rule depends on" |
+| a thing "says" what it implies: "what the other uses of the name say" | the thing implies it: "what the other uses of the name imply"; Director was unsure whether this is a Claudism |
+| an objective "says" what a structure must "do" | the exact verbs: an objective states what a structure must satisfy |
+| a section "keeps" what was there before: "The section keeps a hypothesis of mine" | the section retains it: "The section retains a hypothesis of mine"; Director asked whether "retains" fits better |
 
 ## Phrases compressed until they hide their meaning
 
@@ -57,3 +62,12 @@ Most Claudisms use a common verb, such as "take", "give", "put", "hold" or "ask"
 | an item of a text "broken", for a rule not respected: "Eight items of the core were broken" | the rule called a rule, and not respected: "The answers did not fully respect eight rules of the core"; a broken item reads as one that needs fixing. "A broken rule" is correct English for a rule that is not followed, though it can also mean a rule that is bad |
 | a rule in the present tense, among statements of fact, where taken literally it states a fact: "A run does not slow Director's work" | a modal, for an obligation: "A run should not slow Director's work"; Director was unsure whether this is a Claudism |
 | a list announced as findings, one item of which names a thing and states no result: "The case shows three things:", then "the size of the network" | each item a sentence that states a result: "the network needs no more than 3 hidden units"; Director was unsure whether this is a Claudism |
+| what a table refers to, called a part of the table: "The three pieces of the table", for three pieces of work, each in a row | the things that the table lists: "the three pieces of work that the table lists"; Director was unsure whether this is a Claudism |
+
+## Names that say something other than what they name
+
+These are names in code, in a code block of a document included. CONVENTIONS.md, "Scala", "Names", has the rule: a value that stands for a thing without being it is named for what it is.
+
+| Written | Natural name |
+| --- | --- |
+| a distribution named for what is drawn: `die`, for the distribution of a die's rolls | `dieDistribution` |

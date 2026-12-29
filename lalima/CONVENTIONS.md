@@ -85,6 +85,13 @@ A second principle: every part of a definition, its name, its types, its represe
 - **Files.** Every file ends with a newline, has LF line endings unless .gitattributes sets CRLF ones for it, as for a batch file, and is written through a temporary file when a program writes it.
   - hygiene.py checks the line endings of the repository's text files, and `edit.py lf` rewrites a file with LF ones.
   - Python's text mode writes CRLF line endings on Windows, so a Python program writes text with `newline="\n"`, as in `path.write_text(text, newline="\n")`, or writes bytes.
+- **Order.** Three criteria order the definitions of a file, and those of a class, a trait or an object, each one deciding only where those before it leave a choice:
+  1. a more public definition comes before a more private one;
+  2. a definition comes before those that it uses, so that the complex definitions, built on others, are at the top, and the basic ones at the bottom. Where no order achieves this for every definition, the one chosen has the fewest uses of a definition by one below it;
+  3. an abstract definition comes before a concrete one.
+
+  A definition that has to exist before another is computed comes first all the same: in Scala, a `val` that another `val` uses, both being computed as their object is made; in Python, a constant, a decorator or a base class that a definition below it uses as the module is loaded.
+- **Arguments on several lines.** A call whose arguments are spread over several lines names each of them, wherever the language has named arguments, the notation of a language that a project designs included. An argument without a name of its own, such as an element given to `List(…)`, stays as it is.
 - **Brackets.** A closing bracket on another line than its opener starts its line, at the indentation of the line that opened it, and the list it closes ends with a trailing comma, wherever the language allows one. Every bracket closes. The rule holds in every language, the notation of a language that a project designs included, and in the code blocks of the documentation.
   - `ouroboros.ConventionsCheck` checks it in the Scala sources and in the code blocks of Markdown files, except those of one line and those tagged `json` or `text`. It reads the comments and strings of a block tagged `scala`, of one tagged with a language that opens its comments with `#`, such as `python` or `bash`, and of an untagged block, read as a notation whose comments open with `//` or `--`.
   - A block that is not the project's code, such as a diagram, mathematics or a quotation of code from elsewhere, is tagged `text`.
@@ -160,7 +167,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - a single letter serves where it reads better than a word: for a value that means nothing beyond its type, such as a point `p`, indices `i`, `j` and `k`, or two numbers `n1` and `n2`. It serves too for the notation of a method or a formula that a docstring gives;
   - a value that has a meaning of its own is named for it: a box's corner is `corner`, not `p`, and an index that counts levels is `level`, not `i`;
   - a string or an axis is named in words even when it means nothing beyond its type, `string` or `axis`, since what the code does with it is seldom arithmetic. A letter serves only where the value starts so many calls in a body that its name would make the body much longer;
-  - a value that stands for a thing without being it is named for what it is: a check's name is `checkName`, never `check`, and a number of apples is `appleCount`, never `apples`, a plural naming a collection. So is a text `sourceText`, an indentation `memberIndentation`, and a place where something was seen `firstSeenAt`;
+  - a value that stands for a thing without being it is named for what it is: a check's name is `checkName`, never `check`, and a number of apples is `appleCount`, never `apples`, a plural naming a collection. So is the distribution of a die's rolls, `dieDistribution` and never `die`, a text `sourceText`, an indentation `memberIndentation`, and a place where something was seen `firstSeenAt`;
   - a bound is named for what it bounds: `sizeUpperBound`, not `greatest`;
   - a predicate reads, at its call, as the question it answers: `grid.contains(x, y, z)`, `box.liesOnHighSideOf(point, axis)`.
 - **Layout.** No line is longer than 120 characters, a hard cap rather than a target: a definition, a call or a condition takes several lines wherever that aligns its parts or shows its structure, unless it is short on one line:
@@ -203,7 +210,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
 
   A chain of `else if`, one case per line, is fine where a pattern match cannot replace it.
 - **Named arguments.** A call names its arguments wherever the call alone does not show what each one does, as when it has several arguments of one type, or several whose roles a reader would match to the parameters by counting.
-  - A call that is long, or nested several brackets deep, gives each argument its own line, named, so that its structure shows on the page.
+  - A call that is long, or nested several brackets deep, gives each argument its own line, named ("All code", "Arguments on several lines"), so that its structure shows on the page.
 
   `ouroboros.ConventionsCheck.main` ends this way:
 
@@ -224,7 +231,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - a definition, local or not, is described by a docstring, never by a `//` comment beside or above it, so that tools show the description wherever the definition is used. `//` is for a remark on a step inside a body, and for the `todo` markers at the guards;
   - "unconfirmed" marks a guessed derivation.
 - **Docstrings.** Every definition whose body spans more than three lines has a docstring, local definitions included, and so does every class and object, but a definition marked `override`. A docstring has one layout, its marks on lines of their own:
-  - a class's docstring says in a sentence what the class is, then, after a blank line, gives one `@param` line per field;
+  - the docstring of a class or a trait says in a sentence what it is, then, after a blank line, gives one line, usually short, for each of its parameters: `@tparam` for a type parameter and `@param` for any other, a private one included. A parameter marked `override` needs none, since the definition that it implements is documented;
   - a method's says what the method computes, its parameters named in the text, and adds an `@param` line for each parameter that needs words of its own.
 
   This docstring shows the layout:
@@ -243,7 +250,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
 
   A docstring on such a definition may narrow the contract to its own case, or say how it keeps the contract, but never restates or changes it. A program cannot tell which, so `docstrings.py --overrides` lists each such docstring at a cleanup, to be judged once (AGENTS.recurring.md, "1. The cleanup").
 
-- **The scanner.** ouroboros.ConventionsCheck, which `build.py check` runs, enforces the decidable rules and fails the run with each violation's file and line:
+- **The scanner.** ouroboros.ConventionsCheck, which `build.py check` runs, enforces the decidable rules and fails the run with each violation's file and line. It reads the Scala sources and the Markdown files, but for the project's records, which its pyproject.toml lists:
   - the rule of "All code", "Brackets";
   - no `{ case` block;
   - no tab, no trailing whitespace, and a newline at the end of every file;
@@ -252,6 +259,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - no value, field or method whose name starts with a capital;
   - a docstring's marks on lines of their own;
   - a docstring before every definition whose body spans more than three lines, but those marked `override`;
+  - a line of the docstring for each parameter of a class or a trait, as "Docstrings" requires;
   - no tuple in a signature, of a definition, a class, an enum's case, a field or a type, but one whose every component is a type parameter;
   - no body, a definition's or a case's of a pattern match, of more than 25 logical lines, as "All code", "Length", measures it;
   - no line longer than 120 characters;
