@@ -218,12 +218,15 @@ class RecordsTest(unittest.TestCase):
         self.assertFalse(common.matches("original.md", ()))
 
     def test_checked_code(self) -> None:
-        """The code checks read the files of the suffixes asked for, the records left out, and in_python_files with
-        them; the records of code are those records whose suffix is a language's."""
+        """The code checked is the files of the suffixes asked for, the records left out. A project's own code, which
+        the code checks and in_python_files read, leaves out the copies of shared files too. The records of code are
+        those records whose suffix is a language's."""
+        stamp = "# copy of ouroboros's f.py; edit it there. sha256:0123456789abcdef\n"
         files = {"pyproject.toml": '[tool.ouroboros]\nrecords = ["old/*"]\n', "old/a.py": "", "b.py": "", "c.scala": ""}
-        with repository(files | {"old/d.md": "", "e.md": ""}) as root:
-            self.assertEqual(common.checked_code(root, {".py"}), ["b.py"])
-            self.assertEqual(common.checked_code(root, {".py", ".scala"}), ["b.py", "c.scala"])
+        with repository(files | {"old/d.md": "", "e.md": "", "f.py": stamp}) as root:
+            self.assertEqual(common.checked_code(root, {".py"}), ["b.py", "f.py"])
+            self.assertEqual(common.checked_code(root, {".py", ".scala"}), ["b.py", "c.scala", "f.py"])
+            self.assertEqual(common.own_code(root, {".py", ".scala"}), ["b.py", "c.scala"])
             self.assertEqual(common.in_python_files(root, lambda _, path: [path]), ["b.py"])
             listed = common.listed_files(root)
             self.assertEqual(common.frozen_code(listed, common.records(root)), ["old/a.py"])

@@ -14,7 +14,8 @@ import scala.tasty.inspector.{Inspector, Tasty, TastyInspector}
   *     library, such as `toString`, may be overridden.
   * It reads, with Scala's TASTy inspector, the TASTy files that the compiler writes beside the classes, which record
   * for each definition the definitions it overrides and whether it carries `override`. The definitions that the
-  * compiler generates, such as a case class's `toString`, are left out, the compiler marking them synthetic.
+  * compiler generates, such as a case class's `toString`, are left out, the compiler marking them synthetic. So are
+  * those of the copies of shared files, which Ouroboros checks at their source ([[ConventionsCheck.isCopy]]).
   */
 object OverrideCheck:
   /**
@@ -50,7 +51,8 @@ object OverrideCheck:
     else
       val finder = Finder()
       TastyInspector.inspectTastyFiles(files.map(_.toString))(finder): Unit
-      finder.found.sortBy(violation => (violation.file.getPath, violation.line))
+      val own = finder.found.filterNot(violation => violation.file.isFile && ConventionsCheck.isCopy(violation.file))
+      own.sortBy(violation => (violation.file.getPath, violation.line))
 
   /**
     * The path of the source [[path]] that a TASTy file records, relative to the current folder where it is absolute,

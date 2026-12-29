@@ -26,14 +26,16 @@ threshold:
 - `start` is the context of a session's first request, and `written` the part of it that the request writes to the
   cache;
 - `reading` is what a session's start writes before its first edit, less what a later turn writes before its own:
-  about the reading that a fresh session does and a continued one is spared;
+  about the reading that a fresh session does and a continued one is spared. An edit is a call of a tool that edits a
+  file, or a shell command that writes one, by the forms of SHELL_EDIT. The first request of a later turn that found
+  the cache emptied writes the whole context again, and is left out;
 - `requests` is the number of requests of the next turn: that of the project's last turns for a usual turn, and
   SHORT for a short one. The two thresholds separate the three sentences;
 - `read` is the price of a token read from the cache, and WRITE that of a token written to it for an hour, both as
   multiples of the input price; `read` is the model's, as MODELS gives it.
 
-Neither threshold exceeds the room that the model's window leaves once the turn that grew the most is added, so that
-the advice leads no session's context window into a compaction.
+Neither threshold exceeds the room left once the turn that grew the most is added, under the size at which Claude Code
+compacts a context window, so that the advice leads no session into a compaction.
 
 Each size is the median over the project's last TURNS turns, and the growth their largest; a turn that began more
 than DAYS days ago is left out, so that a project resumed after a pause is measured by its new turns. A turn
@@ -79,6 +81,20 @@ DAYS = 30
 
 EDITORS = frozenset({"Edit", "Write", "NotebookEdit"})
 """Claude Code's tools that edit a file: a turn's first call of one ends what counts as its reading."""
+
+SHELLS = frozenset({"Bash", "PowerShell"})
+"""Claude Code's tools that run a command, which may edit a file too."""
+
+SHELL_EDIT = re.compile(
+    r"ouroboros\.edit (?:apply|rename --apply)"  # the shared tool of exact edits
+    r"|\b(?:sed|perl) -\w*i"  # a command that edits in place
+    r"|>\s*[^\s&|;<>]+\s*<{2}|<{2}-?\s*['\"]?\w+['\"]?\s*>"  # text given in the command, written to a file
+    r"|\bwrite_(?:text|bytes)\(|\b(?:Set-Content|Out-File)\b"  # a script given in the command, and PowerShell's own
+)
+"""The forms by which a shell command writes a file. What a program prints, sent to a file to be read, is none."""
+
+COMPACTED = 0.97
+"""The share of its context window at which Claude Code compacts a session (its setting at 1 million tokens)."""
 
 SIZES = ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
 """The parts of a request's context, as its `usage` counts them in tokens: sent at the full price, read from the
@@ -183,8 +199,11 @@ def is_prompt(row: Mapping[str, Any]) -> bool:
 
 
 def is_edit(part: object) -> bool:
-    """Whether `part`, a part of a message of the model's, calls a tool that edits a file."""
+    """Whether `part`, a part of a message of the model's, calls a tool that edits a file, or runs a command that
+    does."""
     match part:
+        case {"type": "tool_use", "name": str(name), "input": {"command": str(command)}} if name in SHELLS:
+            return SHELL_EDIT.search(command) is not None
         case {"type": "tool_use", "name": str(name)}:
             return name in EDITORS
         case _:
@@ -260,9 +279,11 @@ def turns_in(lines: Iterable[str]) -> list[Turn]:
 
 
 def reading(turn: Turn) -> int:
-    """The tokens that `turn` writes to the cache before its first edit, a start's first request left out, whose
-    writing `Sizes.written` counts: about what the turn reads before it works."""
-    rest = turn.requests[1:] if turn.start else turn.requests
+    """The tokens that `turn` writes to the cache before its first edit: about what the turn reads before it works. The
+    first request is left out where it writes most of its context, as a start's does, which `Sizes.written` counts, and
+    as a later turn's does once the cache was emptied."""
+    first = turn.requests[0]
+    rest = turn.requests[1:] if turn.start or 2 * first.written > first.context else turn.requests
     return sum(request.written for request in itertools.takewhile(lambda request: not request.edits, rest))
 
 
@@ -288,8 +309,20 @@ def sizes_of(turns: Sequence[Turn]) -> Sizes | None:
         written=middle(turn.requests[0].written for turn in starts),
         reading=max(middle(reading(turn) for turn in starts) - spared, 0),
         requests=middle(len(turn.requests) for turn in turns),
-        growth=max(0, *(turn.requests[-1].context - turn.requests[0].context for turn in turns)),
+        growth=max(grown(turn) for turn in turns),
     )
+
+
+def grown(turn: Turn) -> int:
+    """The tokens by which the context of `turn` grew from its first request to its largest, which a turn compacted
+    midway holds before its last."""
+    return max(request.context for request in turn.requests) - turn.requests[0].context
+
+
+def room(sizes: Sizes, model: Model) -> int:
+    """The context, in tokens, that a session may hold on `model` without being compacted during the next turn, in a
+    project of `sizes`."""
+    return round(COMPACTED * model.window) - sizes.growth
 
 
 def threshold(sizes: Sizes, requests: int, model: Model) -> int:
@@ -305,10 +338,10 @@ def advice(context: int, sizes: Sizes | None, model: Model) -> Advice:
     within the room that the window leaves, and to start a fresh one otherwise, or where `sizes` is None."""
     if sizes is None:
         return Advice.FRESH
-    room = model.window - sizes.growth
-    if context < min(threshold(sizes, sizes.requests, model), room):
+    most = room(sizes, model)
+    if context < min(threshold(sizes, sizes.requests, model), most):
         return Advice.CONTINUE
-    if context < min(threshold(sizes, SHORT, model), room):
+    if context < min(threshold(sizes, SHORT, model), most):
         return Advice.SHORT
     return Advice.FRESH
 
@@ -379,7 +412,7 @@ def measures(last: Request, sizes: Sizes | None, model: Model) -> str:
         f"session.py: a start of {sizes.start:,} tokens, {sizes.written:,} of them written; {sizes.reading:,} of "
         f"reading; {sizes.requests} requests a turn; a growth of {sizes.growth:,} at most\n"
         f"session.py: continuing costs less under {usual:,} tokens for a usual turn, under {short:,} for one of "
-        f"{SHORT} requests, and never over {model.window - sizes.growth:,}"
+        f"{SHORT} requests, and never over {room(sizes, model):,}"
     )
 
 

@@ -6,6 +6,8 @@
     py -3.15 -m ouroboros.turn sub-turn SUBJECT [--trailer LINE] ... [--push]
     py -3.15 -m ouroboros.turn cleanup
     py -3.15 -m ouroboros.turn cold-read ROUND
+    py -3.15 -m ouroboros.turn cleanup-read consistency
+    py -3.15 -m ouroboros.turn cleanup-read soundness FILE ...
 
 `start`, from the repository's root, prints in one run what a turn reads first:
 
@@ -102,6 +104,12 @@ opens with "Round" and the number, as in "Round 2. The whole", then that under "
 notice, where the file lacks one of the three, and, for the first round, where the answer is over its lower budget:
 Lalima then reworks the answer as a whole, so that the fixes of the three rounds have room under the higher one
 (AGENTS.core.md §1, "The answer").
+
+`cleanup-read`, from the repository's root, prints the brief of an agent that reads for a focus of the cleanup's
+second pass (AGENTS.recurring.md, "1. The cleanup"), as lalima/CLEANUP_READ.md gives it: the text under its heading
+"The task", then that under the focus's own heading, then the list of the FILEs, which Soundness needs and Consistency
+has not, then the text under "The report". It fails, printing a notice, where the file lacks one of the three, or where
+a FILE is missing.
 """
 
 from __future__ import annotations
@@ -112,7 +120,7 @@ import pathlib
 import re
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from ouroboros import common, hygiene, prose, public
@@ -220,12 +228,12 @@ def builds_scala(root: pathlib.Path) -> bool:
 
 
 def cleanup_ends(root: pathlib.Path, since: str) -> bool:
-    """Whether the turn ends a cleanup of the whole project: the CHECKPOINT.md of the commit `since`, which the turn
-    started from, counts no turn left to the cleanup, and the working copy's counts some, the count having been
-    reset."""
+    """Whether the turn ends a cleanup of the whole project: the working copy's CHECKPOINT.md counts more turns to the
+    next one than that of the commit `since`, which the turn started from, the count having been reset. The cleanup
+    may have been held early, before its count was at 0."""
     before = committed_counts(root, since)
     now = counts_in(checkpoint_text(root))
-    return any(is_cleanup(label) and before.get(label) == 0 and now[label] > 0 for label in now)
+    return any(is_cleanup(label) and label in before and now[label] > before[label] for label in now)
 
 
 def pre_commit(root: pathlib.Path) -> str | None:
@@ -719,15 +727,22 @@ def section(text: str, heading: str) -> str:
     return found.group(1).strip() if found else ""
 
 
-COLD_READ_TASK = "The task"
-"""The heading of lalima/COLD_READ.md over the text that opens the brief of every round of the cold read."""
+BRIEF_TASK = "The task"
+"""The heading of a file of briefs, such as lalima/COLD_READ.md, over the text that opens each of its briefs."""
 
-COLD_READ_REPORT = "The report"
-"""The heading of lalima/COLD_READ.md over the text that ends the brief of every round of the cold read."""
+BRIEF_REPORT = "The report"
+"""The heading of a file of briefs over the text that ends each of its briefs."""
+
+SOUNDNESS = "soundness"
+"""The focus of the cleanup's second pass whose agents are each given files to read."""
+
+READ_FOCUSES = ("consistency", SOUNDNESS)
+"""The focuses of the cleanup's second pass, each the heading of its section of lalima/CLEANUP_READ.md, whatever the
+case of its letters."""
 
 
 class NoBrief(Exception):
-    """A round of the cold read without a brief, with the reason."""
+    """A round of the cold read, or a focus of the cleanup's second pass, without a brief, with the reason."""
 
 
 def cold_read_brief(root: pathlib.Path, number: int) -> str:
@@ -737,7 +752,7 @@ def cold_read_brief(root: pathlib.Path, number: int) -> str:
     path = root / common.COLD_READ
     text = path.read_text() if path.is_file() else ""
     own = re.search(rf"^## Round {number}\.[^\n]*\n(.*?)(?=^## |\Z)", text, re.MULTILINE | re.DOTALL)
-    parts = [section(text, COLD_READ_TASK), own.group(1).strip() if own else "", section(text, COLD_READ_REPORT)]
+    parts = [section(text, BRIEF_TASK), own.group(1).strip() if own else "", section(text, BRIEF_REPORT)]
     if not all(parts):
         raise NoBrief(f"{common.COLD_READ} is missing, or lacks a section that the brief of round {number} needs")
     budgeted = [name for name in (common.CORE, "AGENTS.md", common.ANSWER) if (root / name).is_file()]
@@ -747,15 +762,43 @@ def cold_read_brief(root: pathlib.Path, number: int) -> str:
     return "\n\n".join(parts) + "\n"
 
 
-def cold_read(root: pathlib.Path, number: int) -> int:
-    """Prints the brief of the cold read's round `number` in the repository at `root`, or why there is none, as the
-    module's docstring says."""
+def cleanup_read_brief(root: pathlib.Path, focus: str, files: Sequence[str]) -> str:
+    """The brief of an agent that reads the `files` for the `focus` of the cleanup's second pass in the repository at
+    `root`, as the module's docstring says. Raises NoBrief where lalima/CLEANUP_READ.md is missing or lacks one of the
+    brief's three parts, where a file is missing, or where Soundness is given none, or Consistency any."""
+    path = root / common.CLEANUP_READ
+    text = path.read_text() if path.is_file() else ""
+    task, own, report = (section(text, heading) for heading in (BRIEF_TASK, focus, BRIEF_REPORT))
+    if not (task and own and report):
+        raise NoBrief(f"{common.CLEANUP_READ} is missing, or lacks a section that the brief of {focus} needs")
+    if missing := [file for file in files if not (root / file).is_file()]:
+        raise NoBrief(f"no such file: {', '.join(missing)}")
+    if bool(files) != (focus == SOUNDNESS):
+        raise NoBrief(f"{SOUNDNESS} is given the files to read, and it alone")
+    listed = ["\n".join(["The files to read:", "", *(f"- {file}" for file in files)])] if files else []
+    return "\n\n".join([task, own, *listed, report]) + "\n"
+
+
+def show_brief(brief: Callable[[], str]) -> int:
+    """Prints what `brief` gives, or why there is none, and returns the exit status, 1 where there is none."""
     try:
-        print(cold_read_brief(root, number), end="")
+        print(brief(), end="")
     except NoBrief as reason:
         print(f"turn.py: {reason}")
         return 1
     return 0
+
+
+def brief_asked(root: pathlib.Path, argv: Sequence[str]) -> Callable[[], str] | None:
+    """What gives the brief that `argv` asks for in the repository at `root`, `cold-read` with its round or
+    `cleanup-read` with its focus and files; None where it asks for none."""
+    match list(argv):
+        case ["cold-read", number] if number.isdecimal():
+            return lambda: cold_read_brief(root, int(number))
+        case ["cleanup-read", focus, *files] if focus in READ_FOCUSES:
+            return lambda: cleanup_read_brief(root, focus, files)
+        case _:
+            return None
 
 
 def projects_beside(root: pathlib.Path) -> list[pathlib.Path]:
@@ -857,16 +900,17 @@ def start(root: pathlib.Path) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    """Runs `turn.py start`, `turn.py cleanup`, `turn.py check` or `turn.py cold-read` with its round, or `turn.py end`
-    or `turn.py sub-turn` with the options of `argv`, from the current folder."""
+    """Runs `turn.py start`, `turn.py cleanup`, `turn.py check`, `turn.py cold-read` with its round, or `turn.py
+    cleanup-read` with its focus and files, or `turn.py end` or `turn.py sub-turn` with the options of `argv`, from the
+    current folder."""
     if list(argv) == ["start"]:
         return start(pathlib.Path.cwd())
     if list(argv) == ["cleanup"]:
         return cleanup(pathlib.Path.cwd(), listings(pathlib.Path.cwd()))
     if list(argv) == ["check"]:
         return check(pathlib.Path.cwd())
-    if len(argv) == 2 and argv[0] == "cold-read" and argv[1].isdecimal():
-        return cold_read(pathlib.Path.cwd(), int(argv[1]))
+    if brief := brief_asked(pathlib.Path.cwd(), argv):
+        return show_brief(brief)
     options = parse(argv)
     if options is None:
         print(__doc__)

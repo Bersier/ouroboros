@@ -50,7 +50,7 @@ Report only the problems you are confident in, in two parts:
 
 1. How many problems you found that would make Director misread a passage, stop to reconstruct what it needs, or decide on a misunderstanding, under the label of each item of AGENTS.core.md that they go against, as in "7 problems: 4 §6 Claims; 3 §6 Words". An item's label is its section's number and the words before the colon that opens it, and any other passage is labeled by its section's number alone.
 2. Then the most important problems, of any kind, each with its label. Among them, report:
-   - any passage that repeats more of a linked file than its conclusion needs. The first part counts it too, under §1 The answer;
+   - any passage that repeats more of a linked file than its conclusion needs, but for a paragraph that answers a question of Director's. The first part counts it too, under §1 The answer;
    - any passage that Director, an expert, could skip without loss: a detail that is obvious, a remark or a reference that the document's results do not need, or a point made twice. The first part does not count it.
 
 A section on a linked file is meant to be little more than a link. Do not report it for leaving out the file's conclusion, or a limit, an exception or a remaining part that the file states, unless Director could decide wrongly without it.

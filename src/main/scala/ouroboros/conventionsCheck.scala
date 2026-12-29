@@ -24,13 +24,12 @@ import java.nio.file.{Files, Path}
   * Comments, string literals (their interpolations included), and character literals are blanked out before the
   * brackets and the definitions are checked, so that what they hold does not count. In Markdown files, the code blocks
   * tagged `scala` are checked by the same rules, and every other block of several lines by the bracket rules, as
-  * CONVENTIONS.md, "Brackets", requires, but for blocks tagged `json` or `text`. The Markdown files that the project's
-  * pyproject.toml lists among its records ([[records]]) are left out, as by the shared Python tools.
+  * CONVENTIONS.md, "Brackets", requires, but for blocks tagged `json` or `text`. Two kinds of files are left out, as by
+  * the shared Python tools: the Markdown files that the project's pyproject.toml lists among its records ([[records]]),
+  * and the copies of shared files, known by their stamp line ([[stamp]]), which Ouroboros checks at their source.
   *
   * Run with `--long`, it lists instead each body of more than [[softCap]] logical lines that JUDGED.md does not list
   * as judged acceptable, with the hash to record there, for a cleanup to judge (CONVENTIONS.md, "All code", "Length").
-  * A body in a copy of a shared file, known by its stamp line ([[stamp]]), is not listed, since Ouroboros checks its
-  * source.
   */
 object ConventionsCheck:
   /**
@@ -147,14 +146,11 @@ object ConventionsCheck:
     override def toString: String = s"${file.getPath}:$line [${exactDigest(text)}]: $name, $count logical lines"
 
   /**
-    * The bodies of the Scala sources under the [[roots]] over the soft cap whose hashes are not among [[known]], but
-    * those of copies of shared files.
+    * The bodies of the Scala sources under the [[roots]] over the soft cap whose hashes are not among [[known]].
     */
   private[ouroboros] def longBodies(roots: List[File], known: Set[String]): List[Body] =
-    val files = roots.flatMap(sourceFiles).filter(_.getName.endsWith(".scala"))
-    val texts = files.map(file => (file, Files.readString(file.toPath).nn.replace("\r\n", "\n")))
-    val own = texts.filter((_, text) => stamp.findFirstIn(text.takeWhile(_ != '\n')).isEmpty)
-    val all = own.flatMap((file, text) => bodiesIn(file, text))
+    val files = roots.flatMap(ownFiles).filter(_.getName.endsWith(".scala"))
+    val all = files.flatMap(file => bodiesIn(file, Files.readString(file.toPath).nn.replace("\r\n", "\n")))
     all.filter(b => b.count > softCap && !known(exactDigest(b.text)))
 
   /**
@@ -164,10 +160,22 @@ object ConventionsCheck:
   private val stamp = """copy of ouroboros's \S+; edit it there\. sha256:[0-9a-f]{16}""".r
 
   /**
-    * Checks every .scala and .md file among the [[roots]], each a file or a folder.
+    * Whether the [[file]] is a copy of a shared file, its first line a stamp.
+    */
+  private[ouroboros] def isCopy(file: File): Boolean =
+    val text = Files.readString(file.toPath).nn
+    stamp.findFirstIn(text.takeWhile(_ != '\n')).nonEmpty
+
+  /**
+    * The [[sourceFiles]] under [[root]] but the copies of shared files.
+    */
+  private def ownFiles(root: File): List[File] = sourceFiles(root).filterNot(isCopy)
+
+  /**
+    * Checks every .scala and .md file among the [[roots]], each a file or a folder, but the copies of shared files.
     */
   def check(roots: List[File]): Report =
-    val files = roots.flatMap(sourceFiles)
+    val files = roots.flatMap(ownFiles)
     Report(fileCount = files.length, violations = files.flatMap(violationsIn))
 
   /**

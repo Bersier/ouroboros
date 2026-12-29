@@ -81,12 +81,13 @@ repos:
       - id: pytest
         name: pytest
         # A project with no test yet passes: pytest's code for no test found is read as success. Where tests/ holds 4
-        # files of tests or more, the tests run in several processes at once, by pytest-xdist's `-n auto`. Starting
+        # files of tests or more, the tests run in as many processes at once as the machine has physical cores, by
+        # pytest-xdist's `-n`, whose `auto` would count the logical ones (CONVENTIONS.md, "All code", "Runs"). Starting
         # those processes takes 4 to 8 seconds, more than they save where the tests are few. The count of files stands
         # in for the tests' length, a choice of convenience that separated, in Director's projects, those that gain from
         # those that lose. The option is in this command, not in pyproject.toml, so that mutmut's own runs of pytest stay
         # in one process.
-        entry: python -c "import pathlib, sys, pytest; many = len(list(pathlib.Path('tests').glob('test_*.py'))) >= 4; code = pytest.main(['-n', 'auto'] if many else []); sys.exit(0 if code == pytest.ExitCode.NO_TESTS_COLLECTED else code)"
+        entry: python -c "import pathlib, sys, pytest; from ouroboros import common; many = len(list(pathlib.Path('tests').glob('test_*.py'))) >= 4; code = pytest.main(['-n', str(common.physical_cores())] if many else []); sys.exit(0 if code == pytest.ExitCode.NO_TESTS_COLLECTED else code)"
         language: python
         additional_dependencies: [pytest==9.2.0, pytest-xdist==3.9.0]
         types: [python]

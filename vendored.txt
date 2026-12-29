@@ -11,6 +11,7 @@ core lalima/AGENTS.independent.md
 core lalima/CONVENTIONS.md
 core lalima/CLAUDISMS.md
 core lalima/COLD_READ.md
+core lalima/CLEANUP_READ.md
 core .gitignore
 core .gitattributes
 core .editorconfig

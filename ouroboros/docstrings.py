@@ -5,8 +5,9 @@ docstrings on Scala definitions marked `override`, for a cleanup to judge.
     py -3.15 -m ouroboros.docstrings --overrides [FOLDER]
 
 FOLDER is the repository's root, the current folder by default; the files read are those that git tracks, or would
-track, but the records that the project's pyproject.toml lists (common.records). Every Python class needs a
-docstring, and so does every Python function whose body spans more than three lines of code, nested ones included.
+track, but the records that the project's pyproject.toml lists (common.records) and the copies of shared files, known by
+their stamp line, which Ouroboros checks at their source. Every Python class needs a docstring, and so does every
+Python function whose body spans more than three lines of code, nested ones included.
 Every field of a class needs words of its own, in a docstring on the line after it or, in backticks, in the class's
 docstring, and so does every type parameter, in the class's docstring: but not a type parameter that the class
 forwards as it is to a class that it extends, nor a `ClassVar`, which is no part of an instance.
@@ -149,7 +150,7 @@ def unjudged(root: pathlib.Path, found: Sequence[OverrideDocstring]) -> list[Ove
 
 def override_docstrings(root: pathlib.Path) -> list[OverrideDocstring]:
     """The docstrings on Scala definitions marked `override` in the repository at `root`."""
-    paths = common.checked_code(root, {".scala"})
+    paths = common.own_code(root, {".scala"})
     return [found for path in paths for found in override_docstrings_in(path, (root / path).read_text())]
 
 

@@ -115,6 +115,12 @@ LISTING = (
 blank line on its error output, and fails."""
 
 
+def cold_read(root: pathlib.Path, number: int) -> Outcome:
+    """What `turn.py cold-read`, given the round `number` in the repository at `root`, returns and prints."""
+    with contextlib.chdir(root):
+        return outcome(lambda: turn.main(["cold-read", str(number)]))
+
+
 class TurnTest(unittest.TestCase):
     """One test per behavior of turn.py."""
 
@@ -133,10 +139,11 @@ class TurnTest(unittest.TestCase):
 
     def test_main(self) -> None:
         """`turn.py start`, `turn.py cleanup` and `turn.py check` run in the current folder, the cleanup with the
-        listings of that folder, `cold-read` there with its round, a number, and `end` and `sub-turn` commit it with
-        their options, each returning its run's status; anything else prints the usage and returns 2."""
+        listings of that folder, `cold-read` prints the brief of its round, a number, and `cleanup-read` that of its
+        focus, with its files, and `end` and `sub-turn` commit the folder with their options, each returning its run's
+        status; anything else prints the usage and returns 2."""
         wrongs = (["start", "now"], ["check", "now"], ["cold-read"], ["cold-read", "two"], ["cold-read", "2", "3"])
-        for wrong in wrongs:
+        for wrong in (*wrongs, ["cleanup-read"], ["cleanup-read", "names"]):
             self.assertEqual(outcome(functools.partial(turn.main, wrong)), Outcome(2, f"{turn.__doc__}\n"), wrong)
         here = pathlib.Path.cwd()
         wanted = [turn.Listing("a listing", ("a", "program"))]
@@ -145,13 +152,16 @@ class TurnTest(unittest.TestCase):
             mock.patch.object(turn, "listings", return_value=wanted) as listing,
             mock.patch.object(turn, "cleanup", return_value=4) as cleaning,
             mock.patch.object(turn, "commit", return_value=5) as committing,
-            mock.patch.object(turn, "cold_read", return_value=6) as reading,
+            mock.patch.object(turn, "cold_read_brief", return_value="A round.\n") as reading,
+            mock.patch.object(turn, "cleanup_read_brief", return_value="A focus.\n") as judging,
             mock.patch.object(turn, "check", return_value=7) as checking,
         ):
             self.assertEqual(turn.main(["start"]), 3)
             self.assertEqual(turn.main(["cleanup"]), 4)
             self.assertEqual(turn.main(["end", "A subject", "--push"]), 5)
-            self.assertEqual(turn.main(["cold-read", "2"]), 6)
+            self.assertEqual(outcome(lambda: turn.main(["cold-read", "2"])), Outcome(0, "A round.\n"))
+            judged = outcome(lambda: turn.main(["cleanup-read", "soundness", "a.md", "b.md"]))
+            self.assertEqual(judged, Outcome(0, "A focus.\n"))
             self.assertEqual(turn.main(["check"]), 7)
         starting.assert_called_once_with(here)
         listing.assert_called_once_with(here)
@@ -159,6 +169,7 @@ class TurnTest(unittest.TestCase):
         options = turn.Options(close=turn.Close.END, subject="A subject", trailers=(), push=True)
         committing.assert_called_once_with(here, options)
         reading.assert_called_once_with(here, 2)
+        judging.assert_called_once_with(here, "soundness", ["a.md", "b.md"])
         checking.assert_called_once_with(here)
 
     def test_cold_read_brief(self) -> None:
@@ -178,8 +189,8 @@ class TurnTest(unittest.TestCase):
             self.assertEqual(turn.cold_read_brief(root, 1), "Read.\n\nThe words.\n\nReport.\n")
             self.assertEqual(turn.cold_read_brief(root, 12), "Read.\n\nLate.\n\nReport.\n")
             lacking(root, 2)
-            self.assertEqual(outcome(lambda: turn.cold_read(root, 1)), Outcome(0, "Read.\n\nThe words.\n\nReport.\n"))
-            failed = outcome(lambda: turn.cold_read(root, 2))
+            self.assertEqual(cold_read(root, 1), Outcome(0, "Read.\n\nThe words.\n\nReport.\n"))
+            failed = cold_read(root, 2)
             self.assertEqual(failed.result, 1)
             self.assertIn(common.COLD_READ, failed.printed)
             for partial in (HEAD + task + rounds, HEAD + rounds + report):
@@ -194,12 +205,12 @@ class TurnTest(unittest.TestCase):
         parts = "## The task\n\nRead.\n\n## Round 1. A\n\nA.\n\n## Round 2. B\n\nB.\n\n## The report\n\nReport.\n"
         core = "Budgets, in characters, about: this file 1K and 1K, LALIMA_ANSWER.md 1K and 2K. More.\n"
         with repository({common.COLD_READ: HEAD + parts, common.CORE: core, common.ANSWER: "x" * 1001}) as root:
-            refused = outcome(lambda: turn.cold_read(root, 1))
+            refused = cold_read(root, 1)
             self.assertEqual(refused.result, 1)
             self.assertIn("turn.py: LALIMA_ANSWER.md: 1001 characters, over its lower budget of 1K", refused.printed)
-            self.assertEqual(outcome(lambda: turn.cold_read(root, 2)), Outcome(0, "Read.\n\nB.\n\nReport.\n"))
+            self.assertEqual(cold_read(root, 2), Outcome(0, "Read.\n\nB.\n\nReport.\n"))
             (root / common.ANSWER).write_text("x" * 1000)
-            self.assertEqual(outcome(lambda: turn.cold_read(root, 1)), Outcome(0, "Read.\n\nA.\n\nReport.\n"))
+            self.assertEqual(cold_read(root, 1), Outcome(0, "Read.\n\nA.\n\nReport.\n"))
 
     def test_shared_cold_read_brief(self) -> None:
         """Ouroboros's own lalima/COLD_READ.md gives a brief to each of the cold read's three rounds, each different,
@@ -213,6 +224,40 @@ class TurnTest(unittest.TestCase):
         ending = "wherever the passage does not show that sense.\n"
         self.assertTrue(all(brief.startswith("You do a cold read") for brief in briefs))
         self.assertTrue(all(brief.endswith(ending) for brief in briefs))
+
+    def test_cleanup_read_brief(self) -> None:
+        """The brief of a focus of the cleanup's second pass is the text under "The task", then that under the focus's
+        heading, then the files given, then that under "The report". Soundness needs files, all there, Consistency
+        takes none, and a file of briefs without one of the three parts gives none."""
+        parts = (
+            "## The task\n\nRead.\n\n## Consistency\n\nCompare.\n\n## Soundness\n\nWeigh.\n\n## The report\n\nReport.\n"
+        )
+        with repository({common.CLEANUP_READ: HEAD + parts, "a.md": "a\n", "b.md": "b\n"}) as root:
+            self.assertEqual(turn.cleanup_read_brief(root, "consistency", []), "Read.\n\nCompare.\n\nReport.\n")
+            sound = "Read.\n\nWeigh.\n\nThe files to read:\n\n- a.md\n- b.md\n\nReport.\n"
+            self.assertEqual(turn.cleanup_read_brief(root, "soundness", ["a.md", "b.md"]), sound)
+            wrong = {"no such file: c.md": ("soundness", ["a.md", "c.md"]), "it alone": ("soundness", list[str]())}
+            for reason, (focus, files) in {**wrong, "and it alone": ("consistency", ["a.md"])}.items():
+                with self.assertRaisesRegex(turn.NoBrief, reason):
+                    turn.cleanup_read_brief(root, focus, files)
+            with contextlib.chdir(root):
+                shown = outcome(lambda: turn.main(["cleanup-read", "soundness", "a.md", "b.md"]))
+                refused = outcome(lambda: turn.main(["cleanup-read", "soundness"]))
+            self.assertEqual(shown, Outcome(0, sound))
+            self.assertEqual(refused.result, 1)
+            (root / common.CLEANUP_READ).write_text(HEAD + parts.replace("The report", "The end"), newline="\n")
+            with self.assertRaisesRegex(turn.NoBrief, common.CLEANUP_READ):
+                turn.cleanup_read_brief(root, "consistency", [])
+
+    def test_shared_cleanup_read_briefs(self) -> None:
+        """Ouroboros's own lalima/CLEANUP_READ.md gives each focus a brief, each with its own question alone."""
+        text = (pathlib.Path(__file__).resolve().parent.parent / common.CLEANUP_READ).read_text()
+        questions = {"consistency": "contradict each other?", "soundness": "follow from what is stated for it?"}
+        with repository({common.CLEANUP_READ: text, "a.md": "a\n"}) as root:
+            for focus, files in (("consistency", list[str]()), ("soundness", ["a.md"])):
+                brief = turn.cleanup_read_brief(root, focus, files)
+                asked = [name for name, question in questions.items() if question in brief]
+                self.assertEqual(asked, [focus])
 
     def test_no_commit(self) -> None:
         """In a repository without a commit, git's text is empty where git fails, though `git rev-parse HEAD` prints
@@ -304,9 +349,9 @@ class TurnTest(unittest.TestCase):
             self.assertIn("step-back: 2.", (root / "lalima/CHECKPOINT.md").read_text())
 
     def test_cleanup_end(self) -> None:
-        """A turn that resets the cleanup's count from 0, to any count above it, ends the cleanup, which it says: it
-        is refused while an old passage of the project is over prose.py's limit, and commits once the passage is
-        shortened, codespell's run over the repository stubbed."""
+        """A turn that raises the cleanup's count, from 0 or, for a cleanup held early, from a count above it, ends the
+        cleanup, which it says: it is refused while an old passage of the project is over prose.py's limit, and commits
+        once the passage is shortened, codespell's run over the repository stubbed."""
         checkpoint = "# CHECKPOINT\n\n*The state.*\n\nTurns to the next cleanup of the whole project: {}.\n"
         with repository({"lalima/CHECKPOINT.md": checkpoint.format(0), "a.md": HEAD + LONG}) as root:
             commit(root)
@@ -314,6 +359,12 @@ class TurnTest(unittest.TestCase):
             for count in (1, 20):
                 (root / "lalima/CHECKPOINT.md").write_text(checkpoint.format(count), newline="\n")
                 self.assertTrue(turn.cleanup_ends(root, turn.turn_start(root)))
+            counted = {"cleanup of the whole project": 4}
+            with mock.patch.object(turn, "committed_counts", return_value=counted):
+                self.assertTrue(turn.cleanup_ends(root, turn.turn_start(root)))
+                (root / "lalima/CHECKPOINT.md").write_text(checkpoint.format(3), newline="\n")
+                self.assertFalse(turn.cleanup_ends(root, turn.turn_start(root)))
+                (root / "lalima/CHECKPOINT.md").write_text(checkpoint.format(20), newline="\n")
             with mock.patch.object(turn, "spelled", return_value=True) as spelled:
                 refused = outcome(lambda: turn.commit(root, OPTIONS))
                 self.assertEqual(refused.result, 1)

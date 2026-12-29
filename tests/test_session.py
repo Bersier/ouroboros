@@ -153,8 +153,8 @@ class SessionTest(unittest.TestCase):
                 self.assertIs(session.is_prompt(row), False)
 
     def test_edits(self) -> None:
-        """A part of the model's message edits a file where it calls Edit, Write or NotebookEdit, and any other part
-        does not."""
+        """A part of the model's message edits a file where it calls Edit, Write or NotebookEdit, or runs a command
+        that writes text given in it, and any other part does not, a command whose output goes to a file included."""
         for name in ("Edit", "Write", "NotebookEdit"):
             with self.subTest(name=name):
                 self.assertIs(session.is_edit({"type": "tool_use", "name": name}), True)
@@ -162,6 +162,31 @@ class SessionTest(unittest.TestCase):
         for part in others:
             with self.subTest(part=part):
                 self.assertIs(session.is_edit(part), False)
+        commands = {
+            "py -3.15 -m ouroboros.edit apply plan.txt": True,
+            "py -3.15 -m ouroboros.edit check plan.txt": False,
+            "sed -i 's/a/b/' a.md": True,
+            "sed -n 1,9p a.md": False,
+            "cat > src/a.scala <<'E'\nobject A\nE": True,
+            "cat <<'E' > src/a.scala\nobject A\nE": True,
+            "py -3.15 - <<'E'\npath.write_text(text)\nE": True,
+            "py -3.15 - <<'E'\nprint(1 > 0)\nE": False,
+            "'object A' | Set-Content a.scala": True,
+            "py -3.15 -m ouroboros.turn start > start.txt; cat start.txt 2>/dev/null": False,
+        }
+        for command, expected in commands.items():
+            with self.subTest(command=command):
+                for shell in ("Bash", "PowerShell"):
+                    part = {"type": "tool_use", "name": shell, "input": {"command": command}}
+                    self.assertIs(session.is_edit(part), expected)
+
+    def test_reading_after_the_hour(self) -> None:
+        """The first request of a later turn counts as its reading, but where it writes over half of its context, as
+        once the cache's hour has passed; what the turn writes next, before its first edit, counts all the same."""
+        rest = (request(230_000, 6_000), request(240_000, 9_000, edits=True))
+        self.assertEqual(session.reading(turn(False, request(224_000, 4_000), *rest)), 10_000)
+        self.assertEqual(session.reading(turn(False, request(224_000, 112_000), *rest)), 118_000)
+        self.assertEqual(session.reading(turn(False, request(224_000, 112_001), *rest)), 6_000)
 
     def test_times(self) -> None:
         """A row's time is read in ISO 8601, in the zone that it names, else in UTC; a text that gives no time gives
@@ -265,6 +290,11 @@ class SessionTest(unittest.TestCase):
         shrunk = [turn(True, request(300_000, 50_000), request(60_000, 20_000, edits=True))]
         self.assertEqual(session.sizes_of(shrunk), session.Sizes(300_000, 50_000, 0, 2, 0))
 
+    def test_growth_before_compaction(self) -> None:
+        """A turn compacted midway grew up to its largest context, not to its last."""
+        compacted = turn(True, request(80_000, 30_000), request(950_000, 20_000), request(100_000, 20_000))
+        self.assertEqual(session.grown(compacted), 870_000)
+
     def test_threshold(self) -> None:
         """The threshold is where the two sessions cost the same, by a count of each session's cost request by
         request, and it gives the figures that the proposal computed by hand."""
@@ -288,8 +318,8 @@ class SessionTest(unittest.TestCase):
         self.assertEqual(session.advice(644_160, SIZES, FABLE), session.Advice.FRESH)
         self.assertEqual(session.advice(100_000, None, FABLE), session.Advice.FRESH)
         grown = session.Sizes(start=80_000, written=36_770, reading=30_000, requests=34, growth=800_000)
-        self.assertEqual(session.advice(199_000, grown, FABLE), session.Advice.CONTINUE)
-        self.assertEqual(session.advice(200_000, grown, FABLE), session.Advice.FRESH)
+        self.assertEqual(session.advice(169_000, grown, FABLE), session.Advice.CONTINUE)
+        self.assertEqual(session.advice(170_000, grown, FABLE), session.Advice.FRESH)
         few = session.Sizes(start=80_000, written=36_770, reading=30_000, requests=5, growth=100_000)
         self.assertEqual(session.advice(700_000, few, FABLE), session.Advice.CONTINUE)
 
@@ -392,12 +422,12 @@ class SessionTest(unittest.TestCase):
 
     def test_measures(self) -> None:
         """The measures printed give, in order, the tokens that the session's context window holds, the five sizes,
-        the thresholds of a usual and of a short turn, the requests of a short turn, and the room that the window
-        leaves once the largest growth is added; the thresholds are the figures computed by hand that test_threshold
-        checks."""
+        the thresholds of a usual and of a short turn, the requests of a short turn, and the room left once the largest
+        growth is added, under the 970,000 tokens at which Claude Code compacts; the thresholds are the figures
+        computed by hand that test_threshold checks."""
         lines = session.measures(request(123_456, 0), SIZES, FABLE).split("\n")
         figures = re.findall(r"\d+(?:,\d{3})*", lines[0].partition(", on ")[0] + "".join(lines[1:]))
-        expected = [123_456, 80_000, 36_770, 30_000, 34, 200_000, 267_106, 644_160, 10, 800_000]
+        expected = [123_456, 80_000, 36_770, 30_000, 34, 200_000, 267_106, 644_160, 10, 770_000]
         self.assertEqual([int(figure.replace(",", "")) for figure in figures], expected)
 
     def test_usage(self) -> None:

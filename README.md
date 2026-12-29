@@ -14,11 +14,11 @@ Before Ouroboros, each project kept its own copy of these, and the copies drifte
 
 | What | Files | Group |
 | --- | --- | --- |
-| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director, and the names that misname a thing; COLD_READ.md, the brief of each round of the cold read | core |
+| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director, and the names that misname a thing; COLD_READ.md, the brief of each round of the cold read; CLEANUP_READ.md, the briefs of a cleanup's second pass | core |
 | The code conventions | CONVENTIONS.md | core |
 | The settings of git and of editors | .gitignore; .gitattributes, by which git stores every text file with LF line endings; .editorconfig, by which an editor writes them so | core |
 | The license of Ouroboros's files | LICENSE, which a project receives as ouroboros/LICENSE ("License" below) | core |
-| The tools of every project, in Python's standard library, which also check the project's own Python code | the package `ouroboros/`, but for session.py and build.py, in the rows below ("The shared Python tools") | core |
+| The tools of every project, in Python's standard library, which also check the project's own Python code | the package `ouroboros/`, but for push.py, which is Ouroboros's alone, and for session.py and build.py, in the rows below ("The shared Python tools") | core |
 | Claude Code's means | CLAUDE.md, which Claude Code reads at startup, and which has it load AGENTS.core.md and the project's AGENTS.md; session.py | claude |
 | The tools of every Scala project | build.py, which builds the code and runs its checks; the shared checks of Scala code, such as the conventions' scanner; checks.sbt, the libraries that these checks need | scala |
 
@@ -95,7 +95,7 @@ Each tool does steps of a turn that need no judgment:
 | versions.py | bringing pinned versions up to date | `py -3.15 -m ouroboros.versions --apply` |
 | public.py | the export and the import of a public ouroproject | `py -3.15 -m ouroboros.public import` |
 
-A project's records are the files that it keeps as they are, such as the transcript of a conversation, or frozen code that a port is to replace. Its pyproject.toml lists them, and no tool holds them to the rules of the project's own writing and code (common.py's `records`).
+A project's records are the files that it keeps as they are, such as the transcript of a conversation, or frozen code that a port is to replace. Its pyproject.toml lists them, and no shared tool holds them to the rules of the project's own writing and code (common.py's `records`). ruff, pyright and codespell leave out a record by settings of their own, as the comment on that list says.
 
 ## Starting a new project
 

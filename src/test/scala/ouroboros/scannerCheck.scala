@@ -336,8 +336,8 @@ object ScannerCheck:
   /**
     * The failures of the listing of long bodies: a body of 16 logical lines is listed, with the hash that common.py's
     * `exact_digest` gives its text, 0e20df23ec99, until the hashes judged include it; one of 15 is not listed, nor
-    * one of 16 in a copy of a shared file, whose first line is a stamp; and JUDGED.md's hashes are read under the
-    * scanner's name alone.
+    * one of 16 in a copy of a shared file, whose first line is a stamp, and which the check of the rules leaves out
+    * too; and JUDGED.md's hashes are read under the scanner's name alone.
     */
   private def longFailures: List[String] =
     val folder = Files.createTempDirectory("scannerCheck").nn
@@ -354,7 +354,9 @@ object ScannerCheck:
     val judgment = folder.resolve("JUDGED.md").nn
     val lines = "- ouroboros.ConventionsCheck 0e20df23ec99: steps\n- conventions.py 0123456789ab: x\n"
     Files.writeString(judgment, lines): Unit
+    val checkedCopyCount = ConventionsCheck.check(List(folder.resolve("b.scala").nn.toFile.nn)).fileCount
     List(
+      Option.when(checkedCopyCount != 0)("a copy of a shared file is checked"),
       Option.when(listed != List("[0e20df23ec99]: f, 16 logical lines"))(s"long bodies: ${listed.mkString("; ")}"),
       Option.when(judged.nonEmpty)(s"a judged body listed: ${judged.map(_.toString).mkString("; ")}"),
       Option.when(ConventionsCheck.judged(judgment) != Set("0e20df23ec99"))("JUDGED.md's hashes misread"),

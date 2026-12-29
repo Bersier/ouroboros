@@ -8,8 +8,9 @@ and the numbers in the code of both languages.
     py -3.15 -m ouroboros.conventions --numbers [FOLDER]
 
 FOLDER is the repository's root, the current folder by default; the files read are the Python files that git tracks,
-or would track, but the records that the project's pyproject.toml lists (common.records). The rules are those of
-"Python", "Types", on values that belong together, and the hard cap of "All code", "Length":
+or would track, but the records that the project's pyproject.toml lists (common.records) and the copies of shared
+files, known by their stamp line, which Ouroboros checks at their source. The rules are those of "Python", "Types", on
+values that belong together, and the hard cap of "All code", "Length":
 
 - no tuple of fixed length, such as `tuple[str, int]`, in a signature: the annotation of a function's parameter or
   result, of a class's field, or a type alias of a `type` statement. A tuple whose every component is a type
@@ -36,16 +37,14 @@ the comment shows that the cast holds, and that no pattern could replace it, a p
 judged once, until its text changes.
 
 With --long, it lists instead each body of the Python code of more than `SOFT_CAP` logical lines that JUDGED.md
-does not list, with the hash of its text, every character counting, to record there. A body in a copy of a shared
-file, known by its stamp line, is not listed, since Ouroboros checks its source. The Scala code's long bodies are
+does not list, with the hash of its text, every character counting, to record there. The Scala code's long bodies are
 listed by the scanner, `ouroboros.ConventionsCheck --long`.
 
 With --numbers, it lists instead each line of the Python and Scala code that has a number other than 0, 1, 2 and 3
 outside strings and comments, and that JUDGED.md does not list, with the hash to record there. By CONVENTIONS.md, "All
 code", "Constants", such a number has a name, and a reader can find out why it has its value, unless its line shows why
 it is there. A program cannot tell whether a reason is given, so each line is judged once, until its text changes. The
-tests, which lie under a folder `test` or `tests`, are left out, since their numbers are settings, and so are the
-copies of shared files, as for --long.
+tests, which lie under a folder `test` or `tests`, are left out, since their numbers are settings.
 """
 
 from __future__ import annotations
@@ -141,7 +140,7 @@ def scala_lines(text: str, wanted: Callable[[str], bool]) -> set[int]:
 def casts(root: pathlib.Path) -> list[Line]:
     """The lines of the Scala code of the repository at `root` that cast."""
     found: list[Line] = []
-    for path in common.checked_code(root, {".scala"}):
+    for path in common.own_code(root, {".scala"}):
         text = (root / path).read_text()
         found += lines_at(path, text, scala_lines(text, lambda code: CAST.search(code) is not None))
     return found
@@ -162,12 +161,12 @@ def python_numbers(tree: ast.Module) -> set[int]:
 
 
 def numbers(root: pathlib.Path) -> list[Line]:
-    """The lines of the code of the repository at `root` that have a number that is not SMALL, but those of the tests,
-    of files that do not parse, which the check reports, and of copies of shared files, which Ouroboros checks."""
+    """The lines of the code of the repository at `root` that have a number that is not SMALL, but those of the tests
+    and of files that do not parse, which the check reports."""
     found: list[Line] = []
-    for path in common.checked_code(root, {".py", ".scala"}):
+    for path in common.own_code(root, {".py", ".scala"}):
         text = (root / path).read_text()
-        if common.stamped(text) or not TESTS.isdisjoint(pathlib.PurePosixPath(path).parts):
+        if not TESTS.isdisjoint(pathlib.PurePosixPath(path).parts):
             continue
         if path.endswith(".scala"):
             found += lines_at(path, text, scala_lines(text, numbered))
@@ -369,13 +368,12 @@ def long_message(count: int) -> str:
 
 def long_bodies(root: pathlib.Path) -> list[Body]:
     """The bodies of the Python code of the repository at `root` over the soft cap, but those of files that do not
-    parse, which the check reports, and those of copies of shared files, which Ouroboros checks."""
+    parse, which the check reports."""
     found: list[Body] = []
-    for path in common.checked_code(root, {".py"}):
-        text = (root / path).read_text()
+    for path in common.own_code(root, {".py"}):
         tree = parsed(root, path)
-        if not isinstance(tree, common.Violation) and not common.stamped(text):
-            found += bodies_in(path, text, tree)
+        if not isinstance(tree, common.Violation):
+            found += bodies_in(path, (root / path).read_text(), tree)
     return [body for body in found if body.count > SOFT_CAP]
 
 

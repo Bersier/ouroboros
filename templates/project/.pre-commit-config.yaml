@@ -2,8 +2,8 @@
 # project's own. Each hook is of language python: pre-commit installs its tool, at the pinned version, in an environment
 # of its own, so a hook works whichever environment the commit is made from. `pre-commit install` turns the hooks on in
 # a clone. hygiene.py runs at every commit; the other hooks only when a commit touches what they check: the Scala
-# checks, which compile the code, when it touches the Scala code or its build, and the Python hooks when it touches a
-# Python file, such as the shared tools.
+# checks, which compile the code, when it touches the Scala code, its build, or README.md, whose examples of code a
+# check may run, and the Python hooks when it touches a Python file, such as the shared tools.
 
 # No hook reads or rewrites ignore/, which Lalima does not read (AGENTS.core.md §8): this line keeps it from the hooks
 # that take file names, pyproject.toml keeps it from pyright and pytest, and the shared tools skip it themselves. What
@@ -23,7 +23,7 @@ repos:
         name: build.py check
         entry: python -m ouroboros.build check
         language: python
-        files: (\.scala|\.sbt|build\.py|build\.properties)$
+        files: (\.scala|\.sbt|build\.py|build\.properties|^README\.md)$
         pass_filenames: false
       - id: duplicates
         name: duplicates.py
@@ -82,12 +82,13 @@ repos:
       - id: pytest
         name: pytest
         # A project with no test yet passes: pytest's code for no test found is read as success. Where tests/ holds 4
-        # files of tests or more, the tests run in several processes at once, by pytest-xdist's `-n auto`. Starting
+        # files of tests or more, the tests run in as many processes at once as the machine has physical cores, by
+        # pytest-xdist's `-n`, whose `auto` would count the logical ones (CONVENTIONS.md, "All code", "Runs"). Starting
         # those processes takes 4 to 8 seconds, more than they save where the tests are few. The count of files stands
         # in for the tests' length, a choice of convenience that separated, in Director's projects, those that gain from
         # those that lose. The option is in this command, not in pyproject.toml, so that mutmut's own runs of pytest stay
         # in one process.
-        entry: python -c "import pathlib, sys, pytest; many = len(list(pathlib.Path('tests').glob('test_*.py'))) >= 4; code = pytest.main(['-n', 'auto'] if many else []); sys.exit(0 if code == pytest.ExitCode.NO_TESTS_COLLECTED else code)"
+        entry: python -c "import pathlib, sys, pytest; from ouroboros import common; many = len(list(pathlib.Path('tests').glob('test_*.py'))) >= 4; code = pytest.main(['-n', str(common.physical_cores())] if many else []); sys.exit(0 if code == pytest.ExitCode.NO_TESTS_COLLECTED else code)"
         language: python
         additional_dependencies: [pytest==9.2.0, pytest-xdist==3.9.0]
         types: [python]

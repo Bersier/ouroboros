@@ -45,6 +45,9 @@ CORE = agent_file("AGENTS.core.md")
 COLD_READ = agent_file("COLD_READ.md")
 """The shared file of the cold read's brief, a section of which is each round's own."""
 
+CLEANUP_READ = agent_file("CLEANUP_READ.md")
+"""The shared file of the briefs of a cleanup's second pass, a section of which is each focus's own."""
+
 ANSWER = "LALIMA_ANSWER.md"
 """Lalima's answer, at the repository's root, which Director reads at each turn."""
 
@@ -235,9 +238,9 @@ def crlf_kept(root: pathlib.Path, paths: Sequence[str]) -> set[str]:
 
 
 def in_python_files[F](root: pathlib.Path, found_in: Callable[[pathlib.Path, str], Iterable[F]]) -> list[F]:
-    """What `found_in` finds, given `root` and a file's path, in each Python file of the repository at `root` but its
-    records, in the order of the files."""
-    return [found for path in checked_code(root, {".py"}) for found in found_in(root, path)]
+    """What `found_in` finds, given `root` and a file's path, in each Python file of the repository at `root` that is
+    its own code (`own_code`), in the order of the files."""
+    return [found for path in own_code(root, {".py"}) for found in found_in(root, path)]
 
 
 CODE = frozenset({".py", ".scala", ".java", ".js", ".ts", ".sh"})
@@ -246,10 +249,16 @@ CODE = frozenset({".py", ".scala", ".java", ".js", ".ts", ".sh"})
 
 def checked_code(root: pathlib.Path, suffixes: Container[str]) -> list[str]:
     """The paths of the files of the repository at `root` whose suffix is one of `suffixes`, such as ".py", in order,
-    its records left out: the files that the code checks read."""
+    its records left out."""
     patterns = records(root)
     paths = listed_files(root)
     return [path for path in paths if pathlib.PurePosixPath(path).suffix in suffixes and not matches(path, patterns)]
+
+
+def own_code(root: pathlib.Path, suffixes: Container[str]) -> list[str]:
+    """Those of `checked_code` that are no copies of shared files, which Ouroboros checks at their source: the files
+    that the code checks hold to their rules."""
+    return [path for path in checked_code(root, suffixes) if not stamped((root / path).read_text())]
 
 
 def frozen_code(paths: Iterable[str], patterns: Iterable[str]) -> list[str]:

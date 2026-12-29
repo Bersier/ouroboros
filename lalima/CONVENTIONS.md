@@ -66,7 +66,7 @@ A second principle: every part of a definition, its name, its types, its represe
       return values[0] / total
   ```
 
-  The same function in Scala has 3 logical lines: the line that opens with `.sum` continues the line before, and the `if` and its `else` count one each.
+  The same function in Scala has 2 logical lines: the line that opens with `.sum` continues the line before, and the `if` stands on one line with its `else`, which would count too on a line of its own.
 
   ```scala
   /**
@@ -75,8 +75,7 @@ A second principle: every part of a definition, its name, its types, its represe
   def share(values: List[Double]): Double =
     val total = values
       .sum
-    if total == 0 then 0.0
-    else values.head / total
+    if total == 0 then 0.0 else values.head / total
   ```
 
 - **Tests.** Each rule is checked against an independent quantity, or against an independent model: a second program, written to be plainly right, whose results the test compares with the code's.
@@ -108,7 +107,7 @@ A second principle: every part of a definition, its name, its types, its represe
 
 These rules govern src/main/scala and src/test/scala, and any Scala in the documentation's code blocks.
 
-- **Build.** Scala 3, at the version and with the compiler options of build.sbt, warnings being errors. A package's checks are in src/test/scala, as objects named `...Check` that `build.py check` runs; src/main/scala holds the shared checks alone, such as `ouroboros.ConventionsCheck`, which check other code rather than test their own.
+- **Build.** Scala 3, at the version and with the compiler options of build.sbt, warnings being errors. A package's checks are in src/test/scala, as objects named `...Check` that `build.py check` runs; The shared checks, such as `ouroboros.ConventionsCheck`, which check other code rather than test their own, are in src/main/scala in Ouroboros and are copied into a project's src/test/scala.
 - **Keyed access.** A value is reached by its name, so that a call site can be verified locally: a named field, or a map keyed by an enum, rather than a position (`_._1`, or a vector's index standing for an axis).
 - **Types.** A type states its value's meaning exactly, so that a signature says what each value is without its docstring:
   - an identity, such as a node of a graph, is an opaque type over its number, never a bare `Int`: a bare `Int` is a count or a quantity in whole units. Its companion gives only what the identity has, such as a node's neighbors, and no conversion from or to any `Int`, which would undo the type. Where arrays hold an identity's values, the conversion stays private to the package that owns the arrays;
@@ -156,7 +155,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - A definition needed in one place only is nested there, so that the rest of the code does not see it.
   - A pattern match over many cases, such as a table of rules, one case per rule, is not split for its length alone. Each of its cases is measured as a body of its own, and split when longer than "All code", "Length", allows.
 - **Written once.** Code is written once: logic that two places share lives in one definition that both use, a function, a trait or a generic class, so that a change is made in one place only.
-  - Two calls that name the same arguments do not count as code written twice.
+  - Two calls that name the same arguments do not count as code written twice by the measure in lines.
   - Two classes that declare three fields in a row alike count as code written twice, as under "All code", "Written once", unless the fields are marked `override`, since a supertype requires them. duplicates.py checks the fields written below a class's head, not those on the line of the head itself.
 - **Guards.** A shape the code does not handle throws `NotImplementedError` rather than getting a plausible result: the exception tells the truth. When a perfect static check is disproportionate, a cheap runtime validation that fails loudly is legitimate.
 - **Abstract or final.** A method is either abstract or final: a concrete method is never overridden. A default behavior lives in a trait that provides it as a final method, mixed in by the classes that want it; several independent defaults are several mixin traits. A trait's concrete methods are therefore `final` or `private`. A definition that implements or overrides another is marked `override`.
@@ -252,7 +251,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
 
   A docstring on such a definition may narrow the contract to its own case, or say how it keeps the contract, but never restates or changes it. A program cannot tell which, so `docstrings.py --overrides` lists each such docstring at a cleanup, to be judged once (AGENTS.recurring.md, "1. The cleanup").
 
-- **The scanner.** ouroboros.ConventionsCheck, which `build.py check` runs, enforces the decidable rules and fails the run with each violation's file and line. It reads the Scala sources and the Markdown files, but for the project's records, which its pyproject.toml lists:
+- **The scanner.** ouroboros.ConventionsCheck, which `build.py check` runs, enforces the decidable rules and fails the run with each violation's file and line. It reads the Scala sources and the Markdown files, but for the copies of shared files and the project's records, which its pyproject.toml lists:
   - the rule of "All code", "Brackets";
   - no `{ case` block;
   - no tab, no trailing whitespace, and a newline at the end of every file;
@@ -284,6 +283,7 @@ These rules govern every Python file of a project, and any Python in the documen
 
   ```python
   def area(shape: Shape) -> float:
+      """The area of `shape`."""
       match shape:
           case Circle(radius=r):
               return math.pi * r * r
@@ -317,7 +317,7 @@ These rules govern every Python file of a project, and any Python in the documen
   - `encode` and `decode` default to UTF-8 always. A file's text, and the text that a program run in text mode reads and prints, default to UTF-8 by Python's UTF-8 mode, which is on from Python 3.15 unless a run turns it off, as `PYTHONUTF8=0` does.
   - common.py, as soon as it is imported, stops, with a message, any run whose UTF-8 mode is off. So every program imports it, as each shared tool does.
 - **The checks.** Programs check these rules, but for two that are left to the review pass, the rule on `match`, which has exceptions, and the rule on encodings:
-  - ruff and pyright, with the settings of templates/project/pyproject.toml, check the annotations and the length of lines.
+  - ruff and pyright, with the settings of the project's pyproject.toml, check the annotations and the length of lines.
     - Some libraries lack full type information, and no package of type stubs supplies it. Pyright's strict mode then reports as partly unknown the type of every name computed from such a library. The mode's four rules on unknown types are then turned off: `reportUnknownMemberType`, `reportUnknownVariableType`, `reportUnknownArgumentType` and `reportUnknownLambdaType`.
     - Where most modules use such a library, the four rules are turned off in pyproject.toml, with a comment that names the library, such as JAX.
     - Otherwise each module that uses the library turns them off by a comment at its top, `# pyright: reportUnknownMemberType=false` for the first.

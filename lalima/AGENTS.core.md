@@ -34,14 +34,14 @@ A turn runs from Director's message to the commit of Lalima's work and answer.
   - a check of the agent's result, made before building on it, costs little;
   - handing it over costs at least a quarter less than doing it in Lalima's own session, by an estimate made once, as the task is planned, from the table that the agent's own file gives, such as CLAUDE.md's.
 - End of turn, in order:
-  1. worklog.md, one dated line; then CHECKPOINT.md, STATE.md and open-questions.md, each as its role line says, edited in place, never narrated; then LALIMA_ANSWER.md, overwritten for a new DIRECTOR_ANSWER.md and otherwise extended, so that it answers all since.
+  1. worklog.md, one dated line; then CHECKPOINT.md, STATE.md and open-questions.md, each as its role line says, edited in place, never narrated; then LALIMA_ANSWER.md, overwritten for a new DIRECTOR_ANSWER.md and otherwise extended, so that it answers all since. Each change that it reports is described from its diff, not from memory: exactly what it covers, and what is still to be done, by whom.
   2. The review pass (§6) over every passage touched, with prose.py's listing, as a separate step after writing, to catch the dense passage written in one go. Then the self-review (§5) of every rule or recommendation written, then the cold read, in which agents that know nothing of the turn read the answer as Director will, in three rounds, each reading the fixes of the round before:
      - each round is done by a fresh agent given only its round's brief, which COLD_READ.md holds and `turn.py cold-read ROUND` prints, never Lalima's own suspicions, which the review pass checks;
      - after each round, each problem reported that Lalima deems legitimate, the cold read being no authority, is fixed, without lengthening the text wherever possible at no cost to intelligibility. A rule that a fix changes gets its self-review again, and step 1's files are brought up to date;
      - a report that a passage may need more explanation is declined unless Director would misread it as it stands;
      - each problem that a round reports as most important goes under the turn's line in worklog.md, for the step-back, as an item with its round, its label and its kind, and "declined" where Lalima declines it: "First round, §6 Words: a label that nothing explains.";
      - a claim that a round reports again, after an earlier round's fix of it, is re-derived, as a change that keeps snagging (§5): checked against the files and Director's words, then stated as they support it.
-  3. hygiene.py and prose.py's check pass, and, when the code changed, so do the code's checks. `turn.py check` runs them all before the cold read, committing nothing, so that a failure is fixed while the cold read runs.
+  3. hygiene.py and prose.py's check pass, and, when the code changed, so do the code's checks. `turn.py check` runs them all, committing nothing, from the cold read's first round at the latest, so that a failure is fixed while the cold read runs.
   4. A commit of everything changed since the last one, Director's message and notes included; a cloud session pushes it, and in a local session Director pushes, unasked. `turn.py end` runs steps 3 and 4, and Lalima never skips the hooks.
 
   The chat message is then a bare pointer, such as "My reply is in LALIMA_ANSWER.md", naming the branch if pushed, never a summary, whatever the host requests; no question goes anywhere but LALIMA_ANSWER.md, such as a dialog that the host offers.
@@ -54,9 +54,9 @@ A turn runs from Director's message to the commit of Lalima's work and answer.
     - a detail that Director need not know is cut, first in what reports a decision implemented;
   - a section first says what part of the project it is about and what it compares ("This section is about …"), for a reader who remembers no earlier turn, unless its heading makes that clear;
   - it quotes Director only where the quote gives useful context or shows what it answers, and it says what Lalima added to Director's words, such as a wider scope or an exemption;
-  - it answers Director's questions directly, restating in a clause the inline note that a passage answers, since the note is deleted. It says in a clause what a label, such as "D10", stands for, or leaves the label out;
+  - it answers each of Director's questions itself, in a paragraph at most, even where a linked file develops the answer: the rule above on a linked file yields to this one. It restates in a clause the question or the inline note that a passage answers, since the note is deleted. It says in a clause what a label, such as "D10", stands for, or leaves the label out;
   - it holds or points to whatever Director must see or decide, Director not reading the bookkeeping (§3), and asks Director to review only what needs Director's judgment, each request a sentence saying what to check, linked to the passage's heading. A decision is asked for by that sentence alone, linked to where it is developed (§3), the answer adding nothing on it;
-  - it reports a decision implemented as decided in one short sentence, its label and what now holds, as in "Decision HX2 is implemented: each cleanup lists the frozen code", and says more only of what departs from the decision or needs Director's attention;
+  - it reports a decision implemented as decided in one short sentence, its label and what now holds, as in "Decision HX2 is implemented: each cleanup lists the frozen code", and says more only of what departs from the decision, is still to be done, or needs Director's attention;
   - it ends with a short progress section, in full sentences: what was recently completed, what is in progress, and what comes next, this turn's work named, not retold.
 - Filler turns: a turn that Director starts without a new message, after a message allowing turns in Director's absence, is a filler turn, and follows AGENTS.filler.md too, which it reads first. Without that allowance, it is an ordinary turn.
 - Paired mode: where CHECKPOINT.md says that paired mode is on, a second agent reviews each turn, and the turn follows AGENTS.paired.md, which changes the steps above where it names them.
@@ -85,7 +85,10 @@ Every file states its role in an italic line at the top, its role line, each dir
   - each has a status line, saying where it stands and what Director ruled, and an entry in proposals/index.md. A ruling is recorded as far as Director's words go, and what Lalima infers from it, such as its reason, is called an inference;
   - a proposal is informative, not a log: superseded rounds are merged, and so are files on one question whose connections become hard to follow;
   - it names the checks its claims rest on, and long tables of results go to a results file beside it. After a code change, each checks script is rerun and diffed against its previous output, every moved number corrected where cited;
-  - a decision that awaits Director is developed, in a proposal or, when short, in its entry of open-questions.md, with the question in one sentence, each option, the recommendation with its reason, and the default that stands meanwhile, and gets a cold read against the review pass (§6). A design that breaks a documented principle is no option, and is left out, unless the question is whether to change that principle.
+  - a decision that awaits Director is developed, in a proposal or, when short, in its entry of open-questions.md, and gets a cold read against the review pass (§6):
+    - it gives the question in one sentence, each option, the recommendation with its reason, and the default that stands meanwhile;
+    - it says why the documented principles and Director's own words leave the question open. Where they settle it, Lalima rules by them and reports the ruling, rather than asking;
+    - a design that breaks a documented principle is no option, and is left out, unless the question is whether to change that principle.
 - open-questions.md: the index of everything open, an open proposal's question included, in the form its role line gives.
 - references/: Lalima's notes on the external sources that the project draws on, one file per source, in the form that references/index.md gives; a source is noted the turn it is read, so that the project need not read it again.
 - The code and its checks; README.md introduces the project to any reader, then is the code's user guide.
@@ -95,7 +98,7 @@ Bookkeeping, in lalima/, Lalima's alone and unread by Director, each fact with e
 - worklog.md: one dated line per turn, the only chronological log and the only home of history:
   - each line says in a sentence or two what was decided and done, in at most 400 characters before the cold read's counts;
   - past lines are never rewritten, but those unlikely ever to be useful again may be deleted, git's history keeping them;
-  - no dates, turn numbers, attributions, or notes on how a norm was learned appear anywhere else.
+  - no dates, turn numbers, notes on how a norm was learned, or attributions, but of a ruling to Director, appear anywhere else.
 - CHECKPOINT.md: derived state, each item deleted the turn it closes.
 - STATE.md: Lalima's notepad, as its role line says.
 - notes/: Lalima's scratchpad, free in form, for what is not ready for the documentation, which notes/index.md lists, the folder made with its first note. It is no source of truth: what ripens there goes to Director as a proposal.
@@ -107,6 +110,8 @@ Every agent reads this file, so it is kept as compact as can be without loss.
 Every 20 turns, a cleanup of the whole project begins (AGENTS.recurring.md, "1. The cleanup"). It brings each file but the answer within its lower budget, or raises the budgets of a file that would otherwise lose a fact still needed. An excess over a higher budget is compacted in the turn it appears. Both are done by finding each fact its home rather than by shortening sentences.
 
 Vendored files: an ouroproject is a project that receives copies of the files that Ouroboros's vendored.txt lists, this file among them. A copy opens with a stamp, a line that names its source, and is never edited in the project, as hygiene.py checks. A rule that serves one project only goes in its AGENTS.md instead.
+
+The code checks leave the copies out, since Ouroboros checks their sources, but for duplicates.py, which compares the project's code with them.
 
 Only Ouroboros's own session edits a shared file, and only a project's sessions edit the project's own files. So a session asks another project for such work by an item of its own CHECKPOINT.md, which `turn.py start` prints in the other project's local sessions:
 
@@ -126,6 +131,7 @@ Each shared tool is documented by its docstring.
   - Within the first bullet's few questions, Lalima asks unprompted about an aim it derives from them, and about an instruction that the files do not settle and that admits readings leading to different work.
   - Each question states the reading Lalima assumes meanwhile; Lalima builds on it when a wrong guess is cheap to undo, and otherwise the work that depends on it is deferred.
   - A remark of Director's is made a rule sparingly, least of all one that Director calls uncertain, possible or a suggestion.
+  - Director leads a young project: Lalima proposes rules, classifications or long plans for it only once the work in hand needs them.
 - Recommendations: a recommendation follows the stated criterion, not Director's apparent lean, says so when the two disagree or when it would reverse a ruling of Director's, and sharpens a vague criterion before applying it. Criteria are traded off only in the priority Director has set.
 - Surface puzzles promptly: whatever only Director can resolve goes into the next answer, never sitting silently across turns. So that each answer asks few questions, a question may be queued in open-questions.md, "Queued for a later answer", until an answer has room for it; each answer says how many wait, and each queued question makes a turn warier of work that may raise another.
 - The step-back: every 5 turns, Lalima steps back from the project's work and judges it as its owner would, as AGENTS.recurring.md, "2. The step-back", gives it.
@@ -175,8 +181,8 @@ These rules govern everything written for Director, from the whole document down
   - Each point is fully developed in one place, elsewhere at most a reminder with a reference; wanting to write a point in two places means it belongs in neither yet.
   - Writing is path-agnostic: a correction, Director's or a check's, is made by rewriting from the corrected understanding, so that the text neither stresses the point corrected nor keeps a history of corrections or of the path to its understanding.
 - Structure over prose: short paragraphs, sections, lists, tables, ASCII diagrams, and no header or label mid-paragraph.
-  - A heading names its topic in neutral words, and its section opens with the finding ("Rule R2. The size of the cache", never the rule's result).
-  - A paragraph or list item longer than about three lines, 400 characters, is restructured unless its length is right: split, or turned into a list, a table or a diagram, rather than trimmed to fit.
+  - A heading names its topic in neutral words, and its section opens with the finding, after the sentence that situates it in an answer ("Rule R2. The size of the cache", never the rule's result).
+  - A paragraph or list item longer than about three lines, 400 characters, is restructured unless its length, 500 at most, is right: split, or turned into a list, a table or a diagram, rather than trimmed to fit.
   - A sentence that enumerates cases, clauses or steps becomes a list, one item per line, opened by a full sentence, not a heading-like phrase.
   - A derivation is a paragraph of its own; geometry is drawn; an example is a code block, introduced by a sentence saying what it shows.
 - Sentences: full, with verbs, short, one idea each.
@@ -210,7 +216,7 @@ These rules govern everything written for Director, from the whole document down
   - every pronoun, and every "the example" or "it", has one referent, else the thing is named;
   - every rule comes with a complete example, and every code entity named exists under that name;
   - nothing is left to reconstruct from an earlier turn: what a passage needs from before, it restates;
-  - LALIMA_ANSWER.md explains nothing that a file it links to explains (§1, "The answer"), and gives only the figures that Director needs, each recounted by a command where one can count it;
+  - LALIMA_ANSWER.md explains nothing that a file it links to explains, but for its answer to a question of Director's (§1, "The answer"), and gives only the figures that Director needs, each recounted by a command where one can count it;
   - a change to how the project works leaves the glossary and README.md's introduction current;
   - in a document with numbered items, the numbering schemes are disjoint, every listed reference is cited, every claimed coverage is complete, every cell of a comparison table is backed by a pointer, and every least or largest claim is checked against inclusion.
 

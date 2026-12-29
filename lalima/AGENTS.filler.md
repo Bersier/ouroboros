@@ -20,7 +20,7 @@ Two rules govern this work:
 
 ## 2. Its end
 
-The turn ends once a usage limit would cut it before the next item is done, or once nothing left is worth doing, and its answer says which. A finished item, or a long time spent, is no reason to end it.
+The turn ends once a usage limit that resets in an hour or more would cut it before the next item is done, or once nothing left is worth doing, and its answer says which. For a limit that resets sooner, it waits (AGENTS.core.md §1, "Pacing"). A finished item, or a long time spent, is no reason to end it.
 
 What is left of a limit is judged by figures, against what the items done so far have cost, and never by how small it looks: by Director's word, 7 % left of a weekly limit "is a lot".
 
