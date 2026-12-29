@@ -231,7 +231,9 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - a definition, local or not, is described by a docstring, never by a `//` comment beside or above it, so that tools show the description wherever the definition is used. `//` is for a remark on a step inside a body, and for the `todo` markers at the guards;
   - "unconfirmed" marks a guessed derivation.
 - **Docstrings.** Every definition whose body spans more than three lines has a docstring, local definitions included, and so does every class and object, but a definition marked `override`. A docstring has one layout, its marks on lines of their own:
-  - the docstring of a class or a trait says in a sentence what it is, then, after a blank line, gives one line, usually short, for each of its parameters: `@tparam` for a type parameter and `@param` for any other, a private one included. A parameter marked `override` needs none, since the definition that it implements is documented;
+  - the docstring of a class or a trait says in a sentence what it is, then, after a blank line, gives one line, usually short, for each of its parameters: `@tparam` for a type parameter and `@param` for any other, a private one included. Two kinds of parameters need none, each being a copy of one documented elsewhere:
+    - a parameter marked `override`;
+    - one that the class or the trait forwards as it is to what it extends, as `A` and `support` in `class Distribution[A](support: Seq[A]) extends Base[A](support)`;
   - a method's says what the method computes, its parameters named in the text, and adds an `@param` line for each parameter that needs words of its own.
 
   This docstring shows the layout:
@@ -292,7 +294,20 @@ These rules govern every Python file of a project, and any Python in the documen
 - **Layout.** No line is longer than 120 characters.
 - **Docstrings.** Every function whose body spans more than three lines has a docstring, nested functions included, and so does every class. A docstring says only what the code does not show, as the Scala section's "Comments" requires.
 
-  A module's constant, or a class's field, that needs words is described by a docstring on the line after its assignment, where pyright and editors read it, never by a comment:
+  Each field of a class is documented, usually in a few words, by a docstring on the line after it, where pyright and editors read it. The class's docstring may name the field in backticks instead, but the field's own docstring is preferred. The class's docstring names each type parameter, which cannot have a docstring, but for one that the class forwards as it is to a class that it extends:
+
+  ```python
+  @dataclass(frozen=True, slots=True)
+  class Sample[A]:
+      """Values of the type `A`, drawn at random."""
+
+      values: Sequence[A]
+      """The values, in the order drawn."""
+      seed: int
+      """The seed of the generator that drew them."""
+  ```
+
+  A module's constant that needs words is described in the same way, never by a comment:
 
   ```python
   HEAP = "-XX:MaxRAMPercentage=60"
@@ -306,6 +321,6 @@ These rules govern every Python file of a project, and any Python in the documen
     - Some libraries lack full type information, and no package of type stubs supplies it. Pyright's strict mode then reports as partly unknown the type of every name computed from such a library. The mode's four rules on unknown types are then turned off: `reportUnknownMemberType`, `reportUnknownVariableType`, `reportUnknownArgumentType` and `reportUnknownLambdaType`.
     - Where most modules use such a library, the four rules are turned off in pyproject.toml, with a comment that names the library, such as JAX.
     - Otherwise each module that uses the library turns them off by a comment at its top, `# pyright: reportUnknownMemberType=false` for the first.
-  - docstrings.py checks the docstrings of classes and of functions of more than three lines, which ruff does not;
+  - docstrings.py checks the docstrings of classes, of their fields and type parameters, and of functions of more than three lines, which ruff does not;
   - conventions.py checks the rule on values that belong together: no tuple of fixed length in a signature, but one of type parameters alone, and no `NamedTuple`. It also refuses a body over the hard cap of "All code", "Length";
   - at each cleanup, mutation.py tests by mutation the tests of a project's own Python code, against "All code", "Tests" (AGENTS.recurring.md, "1. The cleanup").

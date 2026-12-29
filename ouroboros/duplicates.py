@@ -46,7 +46,9 @@ class Delimiters:
     """The marks that open and close a span, such as a block comment."""
 
     opening: str
+    """The mark that opens the span."""
     closing: str
+    """The mark that closes it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,10 +139,12 @@ TOKEN = re.compile(r"\w+|[^\w\s]+")
 
 @dataclass(frozen=True, slots=True)
 class Thresholds:
-    """The least size of a run reported, in tokens and in lines of code; 0 turns a measure off."""
+    """The least size of a run reported, by each of two measures; 0 turns a measure off."""
 
     tokens: int
+    """The least number of tokens."""
     lines: int
+    """The least number of lines of code."""
 
 
 HOOK = Thresholds(tokens=40, lines=3)
@@ -162,11 +166,12 @@ class Line:
 
 @dataclass(frozen=True, slots=True)
 class Scanned:
-    """A line scanned: its `code`, without comments and multi-line strings, and the span still open after it, if any,
-    which the next line starts in."""
+    """A line scanned."""
 
     code: str
+    """Its code, without comments and multi-line strings."""
     open_span: Delimiters | None
+    """The span still open after it, which the next line starts in, if any."""
 
 
 @dataclass(frozen=True, slots=True)

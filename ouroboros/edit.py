@@ -141,10 +141,12 @@ def parse_plan(text: str) -> list[Edit]:
 
 @dataclass(frozen=True, slots=True)
 class Block:
-    """A block of a plan: its `text`, and the index of the marker line that ends it."""
+    """A block of a plan."""
 
     text: str
+    """Its text, without its markers."""
     end: int
+    """The index of the marker line that ends it."""
 
 
 def block(lines: Sequence[str], start: int, closer: str) -> Block:
@@ -161,10 +163,12 @@ def block(lines: Sequence[str], start: int, closer: str) -> Block:
 
 @dataclass(frozen=True, slots=True)
 class FileText:
-    """The text of a file, its line endings made `\\n`, and whether they were `\\r\\n` on disk."""
+    """What a text file holds."""
 
     text: str
+    """Its text, the line endings made `\\n`."""
     crlf: bool
+    """Whether its line endings are `\\r\\n` on disk."""
 
 
 def read_text(file: pathlib.Path) -> FileText:

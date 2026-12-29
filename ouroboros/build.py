@@ -84,12 +84,14 @@ class Module:
 
 @dataclass(frozen=True, slots=True)
 class Settings:
-    """The settings that a build uses: build.sbt's Scala version and compiler's options, and the libraries of every
-    .sbt file at the root."""
+    """The settings that a build uses, read from the .sbt files at the root."""
 
     version: str
+    """The Scala version that build.sbt declares."""
     options: list[str]
+    """The options that build.sbt gives the compiler, in its order."""
     libraries: list[Module]
+    """The libraries that every .sbt file at the root declares, those that they depend on left out."""
 
     @property
     def release(self) -> int:
@@ -334,16 +336,20 @@ def checks_at_once() -> int:
 
 @dataclass(frozen=True, slots=True)
 class Toolchain:
-    """What a build compiles and runs with: the Scala version used, the compiler's options, the java
-    executable, the compiler's and the standard library's jars, and the jars of the build's libraries
-    that the standard library's leave out."""
+    """What a build compiles and runs with."""
 
     scala: str
+    """The Scala version used, the declared one or the newest cached build of the same version."""
     options: list[str]
+    """The compiler's options."""
     java: str
+    """The java executable."""
     compiler: list[str]
+    """The compiler's jars, by their paths."""
     library: list[str]
+    """The standard library's jars."""
     libraries: list[str]
+    """The jars of the build's libraries, those of the standard library left out."""
 
 
 def toolchain(sbt: Settings) -> Toolchain:

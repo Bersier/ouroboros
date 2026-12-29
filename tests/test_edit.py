@@ -90,9 +90,10 @@ def random_plan(generator: random.Random) -> list[str]:
 
 @dataclass(frozen=True, slots=True)
 class Failure:
-    """A plan that the model refuses, with the number of the line that its error names."""
+    """A plan that the model refuses."""
 
     line: int
+    """The number of the line that its error names."""
 
 
 def made(path: str | None, texts: Sequence[Sequence[str]], count: int | None) -> edit.Edit:

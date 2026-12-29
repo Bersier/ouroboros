@@ -7,6 +7,9 @@ docstrings on Scala definitions marked `override`, for a cleanup to judge.
 FOLDER is the repository's root, the current folder by default; the files read are those that git tracks, or would
 track, but the records that the project's pyproject.toml lists (common.records). Every Python class needs a
 docstring, and so does every Python function whose body spans more than three lines of code, nested ones included.
+Every field of a class needs words of its own, in a docstring on the line after it or, in backticks, in the class's
+docstring, and so does every type parameter, in the class's docstring: but not a type parameter that the class
+forwards as it is to a class that it extends, nor a `ClassVar`, which is no part of an instance.
 Each violation is printed with its file and line, and the run fails if there is any. The section's other absolute
 rules, annotations and the length of lines, are ruff's to check.
 
@@ -19,6 +22,7 @@ it overrides to its own case, or say how it keeps that contract, but never resta
 from __future__ import annotations
 
 import ast
+import itertools
 import pathlib
 import re
 import sys
@@ -58,6 +62,34 @@ def code_lines(body: Sequence[ast.stmt], text_lines: Sequence[str]) -> int:
     return sum(1 for line in text_lines[start - 1 : end] if line.strip())
 
 
+def class_variable(annotation: ast.expr) -> bool:
+    """Whether `annotation` is a `ClassVar`, alone or of a type, whatever the module that names it."""
+    named = annotation.value if isinstance(annotation, ast.Subscript) else annotation
+    return ast.unparse(named).split(".")[-1] == "ClassVar"
+
+
+def undocumented(node: ast.ClassDef) -> list[str]:
+    """The names of the type parameters and of the fields of the class `node` that lack documentation, as the module's
+    docstring says, in their order: a field is a name that the class's body annotates."""
+    arguments = [base.slice for base in node.bases if isinstance(base, ast.Subscript)]
+    parts = [
+        part for argument in arguments for part in (argument.elts if isinstance(argument, ast.Tuple) else [argument])
+    ]
+    forwarded = {part.id for part in parts if isinstance(part, ast.Name)}
+    parameters = (each for each in node.type_params if isinstance(each, (ast.TypeVar, ast.TypeVarTuple, ast.ParamSpec)))
+    needing = [parameter.name for parameter in parameters if parameter.name not in forwarded]
+    for statement, following in itertools.zip_longest(node.body, node.body[1:]):
+        match statement, following:
+            case ast.AnnAssign(), ast.Expr(value=ast.Constant(value=str())):
+                pass
+            case ast.AnnAssign(target=ast.Name(id=name), annotation=annotation), _ if not class_variable(annotation):
+                needing.append(name)
+            case _:
+                pass
+    words = ast.get_docstring(node) or ""
+    return [name for name in needing if f"`{name}`" not in words]
+
+
 def violations_in(root: pathlib.Path, path: str) -> list[Violation]:
     """The docstrings missing in the Python file at `path` under `root`; a file that does not parse is a violation."""
     text = (root / path).read_text()
@@ -68,6 +100,9 @@ def violations_in(root: pathlib.Path, path: str) -> list[Violation]:
         return [Violation(path, error.lineno or 1, f"does not parse: {error.msg}")]
     found: list[Violation] = []
     for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef) and (names := undocumented(node)):
+            message = f"the class {node.name} leaves without documentation: {', '.join(names)}"
+            found.append(Violation(path, node.lineno, message))
         match node:
             case ast.ClassDef() if ast.get_docstring(node) is None:
                 found.append(Violation(path, node.lineno, f"the class {node.name} has no docstring"))

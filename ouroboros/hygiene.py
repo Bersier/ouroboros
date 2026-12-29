@@ -64,10 +64,12 @@ from ouroboros import common, public
 
 @dataclass(frozen=True, slots=True)
 class Problem:
-    """One problem, in the file at `path`, relative to the repository's root."""
+    """One problem of a file."""
 
     path: str
+    """The file's path, relative to the repository's root."""
     message: str
+    """What is wrong."""
 
     def __str__(self) -> str:
         return f"{self.path}: {self.message}"

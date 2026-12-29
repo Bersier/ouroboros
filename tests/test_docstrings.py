@@ -44,6 +44,24 @@ class DocstringsTest(unittest.TestCase):
         self.assertEqual(messages("class C:\n    x = 1\n"), ["the class C has no docstring"])
         self.assertEqual(messages('class C:\n    """A class."""\n'), [])
 
+    def test_fields(self) -> None:
+        """A field is documented by a docstring after it or by its name in backticks in the class's docstring, a type
+        parameter by the latter alone; one named there without backticks, or whose docstring follows another
+        statement, is not. A type parameter forwarded as it is to a base, a `ClassVar`, a value without annotation and
+        a method's variable need no documentation."""
+        code = (
+            "class C[A, B, T, *Ts](Base[T], Other[int, Seq[A]]):\n"
+            '    """A class of `B` and `x`, with y and `zed`."""\n\n'
+            "    x: int\n    y: int\n    z: int = 1\n"
+            '    w: int\n    """A width."""\n'
+            '    v: int\n    k = 1\n    """A constant."""\n'
+            "    c: ClassVar[int] = 1\n    d: typing.ClassVar = 2\n\n"
+            "    def f(self) -> None:\n        n: int = 1\n"
+        )
+        self.assertEqual(messages(code), ["the class C leaves without documentation: A, Ts, y, z, v"])
+        both = ["the class D leaves without documentation: x", "the class D has no docstring"]
+        self.assertEqual(messages("class D:\n    x: int\n"), both)
+
     def test_functions(self) -> None:
         """A function of more than three lines without docstring is reported, nested ones included."""
         long = "def f() -> int:\n    a = 1\n    b = 2\n    c = 3\n    return a + b + c\n"

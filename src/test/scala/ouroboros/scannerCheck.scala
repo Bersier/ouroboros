@@ -151,6 +151,20 @@ object ScannerCheck:
       "  private val y: Int = f(1, 2),",
       ")(using z: Ordering[A]) extends Base[A](x)",
     ),
+    breaking("parameters used in what a class extends, not forwarded", "documentation: @tparam A, @param x, @param f")(
+      "final class A44[A](x: Int, f: Int => A)",
+      "  (using o: Order)",
+      "  extends Base[Seq[A]](x + 1, g(f))(using o)",
+    ),
+    allowed("parameters forwarded to what the class extends")(
+      "final class A45[A, +B](",
+      "  support: Seq[A],",
+      "  indexIn: A => Option[Int],",
+      ") extends Base[A, Probability](support, f(1), index = indexIn), Other[B]:",
+      "  def size: Int = support.size",
+      "trait A46[C]",
+      "  extends Base[C]",
+    ),
     breaking("a trait without a docstring", "documentation: @tparam F")("trait A40[F[_]]"),
     allowed("parameters that need no documentation: of an override, without a name, of a method, of an enum")(
       "/**",

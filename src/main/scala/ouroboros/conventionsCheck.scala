@@ -16,7 +16,7 @@ import java.nio.file.{Files, Path}
   *   - a docstring before every definition whose body spans more than three lines, no body of more than [[hardCap]]
   *     logical lines ([[logicalLines]]), and no line longer than [[longestLine]] characters;
   *   - a docstring that documents each parameter of a class or a trait, its type parameters included, but those
-  *     marked `override` ([[parameterViolations]]);
+  *     marked `override` and those forwarded as they are to what it extends ([[parameterViolations]]);
   *   - no tuple in a signature, but one of type parameters alone ([[tupleViolations]]);
   *   - no local `var`: a `var` is a field of a class, a trait or an object ([[localVarViolations]]);
   *   - no value reached by its position, as a tuple's `._1` ([[positionViolations]]);
@@ -807,6 +807,51 @@ object ConventionsCheck:
       case found if !found.group(1).nn.contains("override") => found.group(2).nn
 
   /**
+    * The start of a trimmed line that continues the head of a class or a trait: a list of parameters, or what it
+    * extends or derives.
+    */
+  private val headContinued = """^(\(|(extends|with|derives)\s)""".r
+
+  /**
+    * The head of the class or the trait that starts on the line [[line]] of the [[code]]: its signature, with the lines
+    * below it that continue it.
+    */
+  private def headFrom(code: Array[String], line: Int): String =
+    val signature = signatureFrom(code, line)
+    val next = signature.end + 1
+    if next < code.length && headContinued.findFirstIn(code(next).trim).nonEmpty
+    then signature.text + headFrom(code, next)
+    else signature.text
+
+  /**
+    * The contents of the brackets, round or square, that [[text]] holds outside other brackets.
+    */
+  private def topLevelLists(text: String): List[String] =
+    text.indexWhere(c => c == '(' || c == '[') match
+      case -1 => Nil
+      case open =>
+        val end = closing(text, open)
+        text.slice(open + 1, end) :: topLevelLists(text.drop(end + 1))
+
+  /**
+    * An argument that is a name alone, the first group, after the name of the parameter that receives it, if given.
+    */
+  private val forwardedName = """^\s*(?:using\s+)?(?:\w+\s*=\s*)?(\w+)\s*$""".r
+
+  /**
+    * The parameters that the [[head]] of a class or a trait forwards as they are, as arguments or type arguments of
+    * what it extends, as `A` and `support` are in `extends Base[A](support, f(x))`: each is a copy of a parameter that
+    * is documented there.
+    */
+  private def forwarded(head: String): Set[String] =
+    """\bextends\s""".r.findFirstMatchIn(head).toList
+      .flatMap(found => topLevelLists(head.drop(found.end)))
+      .flatMap(topLevelParts)
+      .collect:
+        case forwardedName(name) => name.nn
+      .toSet
+
+  /**
     * The docstring that ends just above the line [[line]] of the [[lines]], blank lines and annotations skipped; empty
     * if there is none.
     */
@@ -820,16 +865,17 @@ object ConventionsCheck:
   /**
     * The rule of CONVENTIONS.md, "Scala", "Docstrings", that each parameter of a class or a trait is documented, over
     * the [[text]] of one [[file]]: the docstring of each has a line `@tparam` for each type parameter, and a line
-    * `@param` for each other parameter but those marked `override`.
+    * `@param` for each other parameter, but those marked `override` and those [[forwarded]].
     */
   private def parameterViolations(file: File, text: String): List[Violation] =
     val lines = text.split("\n", -1)
     val code = String(codeOnly(text)).split("\n", -1)
     code.indices.toList.filter(line => classStart.findFirstIn(code(line).trim).nonEmpty).flatMap: line =>
-      val signature = signatureFrom(code, line).text
+      val head = headFrom(code, line)
       val docstring = docstringAbove(lines, line)
-      val required = typeParameters(signature).toList.sorted.map(name => s"@tparam $name")
-        ::: ownParameters(signature).map(name => s"@param $name")
+      val copies = forwarded(head)
+      val required = typeParameters(head).toList.sorted.filterNot(copies).map(name => s"@tparam $name")
+        ::: ownParameters(head).filterNot(copies).map(name => s"@param $name")
       val missing = required.filter(tag => s"(?m)\\Q$tag\\E\\b".r.findFirstIn(docstring).isEmpty)
       Option.when(missing.nonEmpty):
         Violation(file, line + 1, s"parameters without documentation: ${missing.mkString(", ")}")
