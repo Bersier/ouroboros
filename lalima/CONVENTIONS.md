@@ -101,7 +101,7 @@ A second principle: every part of a definition, its name, its types, its represe
   - the threads counted are the operating system's. A runtime's lightweight threads, such as Erlang's processes, are not counted one by one: the operating system's threads on which the runtime runs them are counted instead;
   - a thread counts while it keeps a core busy. One that spins as it waits, as some do for a GPU, counts, and one that sleeps until it is woken does not;
   - mutation.py, for one, has mutmut test as many mutants at a time as the machine has physical cores, which common.py counts;
-  - a run, or a batch of runs, that would delay the turn by half an hour or more should be discussed with Director first.
+  - a run, or a batch of runs, that would delay the turn by half an hour or more should be discussed with Director first, but for a cleanup's run of mutation.py.
 
 ## Scala
 
@@ -193,10 +193,10 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   When the `else` branch is a block, the `then` branch may stay on the condition's line, but only if the condition and that branch are both short and easy to read:
 
   ```scala
-  if axis == Axis.Z then section
+  if section.isEmpty then section
   else
     val larger = math.pow(shapeFactor(axis), -1.0 / 6)
-    section.map((across, w) => if across == Axis.Z then w * larger else w)
+    section.map((across, w) => across -> w * larger)
   ```
 
   An `if` without `else`, a step done only when its condition holds, is rare. It ends its condition's line with `then`, above the block, when the condition fits on that line; otherwise `if` and `then` each start a line above a block, the condition's included:

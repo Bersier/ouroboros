@@ -13,7 +13,7 @@ A focus is one question, asked of everything that it covers:
 | Focus | Its question | What it covers |
 | --- | --- | --- |
 | Removal | What would be lost if this were gone? | each rule, file, tool, option, check, glossary term, proposal, queue item and judged finding, and the frozen code |
-| Gaps | What does the project need that is missing? | what the project's objective requires: a check for each rule, a treatment for each case, a document for each reader, a tool for what Lalima keeps doing by hand |
+| Gaps | What does the project need that is missing? | what the project's objective requires: a check for each rule, a treatment for each case, a document for each reader, a tool for what Lalima keeps doing by hand, and among the files read first (AGENTS.core.md §2), each one that every turn needs |
 | Soundness | Does each conclusion follow from what is stated for it? | each reason that a rule, a tool, a design or a recommendation in force rests on |
 | Consistency | Do any two statements contradict each other? | the rules, instructions, conventions, reasons, conclusions, objectives and priorities in force |
 | Place | Is this in its one right home? | the project's organization at every scale, by the principles of correct structure (AGENTS.core.md §5); the files' roles, the state files' role lines included; what is written twice; the turn numbers outside worklog.md |
@@ -34,6 +34,7 @@ Programs list where the work on a focus starts, never all of it. `turn.py cleanu
 | --- | --- | --- |
 | `unused.py`: what nothing in the project uses, and the glossary entries of one word or of a term that few files use | Removal | by the focus's question, and for a glossary entry by AGENTS.core.md §6, "Words" |
 | `hygiene.py --frozen`: the frozen code of CONVENTIONS.md, "All code", "Frozen code" | Removal | The cleanup's answer states its total number of lines, so that code exempt from the checks never goes unseen. |
+| `hygiene.py --reading`: the files that AGENTS.md names and its "Reading order" does not | Gaps | by whether a turn could go wrong without having read the file, whatever its work |
 | `duplicates.py --strict`: the code written twice | Place | by whether the two share logic that one definition could hold |
 | `conventions.py --long` and `ouroboros.ConventionsCheck --long`: the bodies over the soft cap, in Python and in Scala | Modularization | as CONVENTIONS.md, "All code", "Length", says |
 | `names.py`: the names that the code has gained since the last cleanup | Names | by the focus's question |
@@ -70,20 +71,19 @@ Lalima asks Director before removing what Director asked for. A project without 
 
 ### Soundness and Consistency
 
-The second pass is read by fresh agents, on a model as capable as Lalima's, since whoever wrote a reason tends to find it sound. Each is given only its focus's brief, which CLEANUP_READ.md holds and `turn.py cleanup-read` prints:
+The second pass is read by fresh agents, on a model about as capable as Lalima's, since whoever wrote a reason tends to find it sound. Each is given only its focus's brief, which CLEANUP_READ.md holds and `turn.py cleanup-read` prints:
 
 - for Consistency, one agent reads every rule in force, and compares the statements on each subject. It reads them all at each cleanup, since a new rule may contradict an old one;
 - for Soundness, each agent reads about five files that give reasons, and checks each conclusion against its premises. The first cleanup covers every such file, and a later one the files changed since the last.
 
 Lalima checks each finding before acting on it, these agents being no authority, and counts again each figure found wrong.
 
-
 ### Mutation testing
 
 `mutation.py` lists each mutant that passes every test, a mutant being a copy of a function with one small change, and each function that no test reaches:
 
 - a finding that shows a rule without a check gets a test, and one that shows code that does nothing has that code removed. One whose change no rule fixes, because no test could observe it or because it is a free choice such as a message's wording, is judged acceptable, as mutation.py's docstring says;
-- the pass is skipped where mutmut, the tool that makes the mutants, is not installed.
+- the run is skipped where mutmut, the tool that makes the mutants, is not installed.
 
 Lalima runs `mutation.py` by its own command. It tests only the mutants that a change since its last run concerns, a change to the code or to its tests. At a project's first run it tests every mutant, which may take an hour or more, so Lalima then starts it in the background and goes on meanwhile with work that leaves the code alone.
 
@@ -93,6 +93,8 @@ mutation.py runs once per cleanup, and at the cleanup alone. So a change made to
 - a function changed since, whose findings that run lists anew.
 
 `mutation.py --list` prints the run's listing again without testing anything, as after findings are judged. A run still going when the turn needs to change the code is stopped rather than awaited: mutmut keeps its results, the listing leaves out the mutants not tested yet, and the next cleanup's run tests them.
+
+In a project whose Scala checks take longer than build.py's time limit, a commit leaves some of them to later ones. So the last pass also runs them all, by `build.py check --all`.
 
 ### The findings, and the cleanup's end
 
@@ -104,8 +106,10 @@ The cleanup may last several turns, its count staying at 0. It ends when its cou
 - each file with budgets is within its lower one, but for a stamped copy, which only Ouroboros's cleanup compacts, and the answer, which each turn reworks before its cold read;
 - codespell's hook, which skips Director's message and worklog.md, changes nothing, as at every commit (`pre-commit run codespell --all-files`, by the pre-commit of the shared virtual environment, .venv in the folder of repositories).
 
-A file that the cleanup cannot bring within its lower budget without losing a fact still needed gets its budgets raised instead, and only once a reread of the whole file finds no other cut:
+A file that the cleanup cannot bring within its lower budget without losing a fact still needed gets its budgets raised instead, at the cleanup's end alone, once a reread of the whole file finds no other cut:
 
+- a raise comes after every pass, since passes 3 and 5 look for what is written twice or misplaced. A file that goes over its higher budget before then is cut, not raised (AGENTS.core.md §3);
+- it also comes after a fresh agent has read the file for what it repeats, since whoever wrote a rule tends to find it needed. The agent is of the kind that reads for the second pass, and `turn.py cleanup-read repetition FILE` prints its brief;
 - the lower budget is raised to the smallest whole thousand of characters at or above the file's size, and the higher one by the same ratio, the new lower budget over the old, rounded up to whole thousands;
 - the new budgets go into a sentence on budgets in the project's AGENTS.md, "Sources of truth", of the same form as AGENTS.core.md's, which overrides the core's for the files it names. AGENTS.core.md's own budgets are raised in the core, by Ouroboros's cleanup alone;
 - the answer reports each raise: the file, the facts that could not be cut and why, and both budgets before and after;

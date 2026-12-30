@@ -294,12 +294,13 @@ object ScannerCheck:
 
   /**
     * The failures of the listing of a repository's Markdown files: it holds the files that git tracks or would
-    * track, but not one deleted from the working tree before its deletion is staged, nor one in ignore/.
+    * track, but not one deleted from the working tree before its deletion is staged, nor one in ignore/, nor
+    * Director's message.
     */
   private def listingFailures: List[String] =
     val folder = Files.createTempDirectory("scannerCheck").nn
     git(folder, "init", "-q")
-    for name <- List("deleted.md", "kept.md", "new.md", "ignore/notes.md") do
+    for name <- List("deleted.md", "kept.md", "new.md", "ignore/notes.md", "DIRECTOR_ANSWER.md") do
       Files.createDirectories(folder.resolve(name).nn.getParent): Unit
       Files.writeString(folder.resolve(name), "# A\n"): Unit
     git(folder, "add", "deleted.md", "kept.md")

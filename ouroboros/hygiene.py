@@ -2,9 +2,12 @@
 
     py -3.15 -m ouroboros.hygiene [--commit] [FOLDER]
     py -3.15 -m ouroboros.hygiene --frozen [FOLDER]
+    py -3.15 -m ouroboros.hygiene --reading [FOLDER]
 
 With --frozen, it lists instead each file of frozen code, a record of code, with its number of lines, and their
-total, for a cleanup to report to Director (AGENTS.recurring.md, "1. The cleanup").
+total, for a cleanup to report to Director (AGENTS.recurring.md, "1. The cleanup"). With --reading, it lists each
+Markdown file that AGENTS.md names under another heading than "Reading order", and that this section does not name:
+the file may hold a rule that every turn needs, and then belongs among the files read first (AGENTS.core.md §2).
 
 FOLDER is the repository's root, the current folder by default. The files checked are those that git tracks, and
 those that it would track, the ignored ones left out. Each problem is printed with its file, and the run fails if
@@ -23,17 +26,19 @@ there is any. The rules:
   AGENTS.core.md states for each, or that the project's AGENTS.md states where a cleanup raised them, and so does any
   other file to which the project's AGENTS.md gives budgets. turn.py checks the lower one at a cleanup's end, and the
   answer's before the cold read;
-- every stamped copy of a shared file still matches its stamp;
+- every stamped copy of a shared file still matches its stamp, but for a copy with an inline note of Director's, which
+  Director may leave there;
 - every Markdown file opens with its heading, then its italic role line, but for CLAUDE.md, Director's message, the
   files in a folder named ignore or under .claude/, and the records that pyproject.toml lists (common.records);
 - a record of code stays frozen (CONVENTIONS.md, "All code", "Frozen code"): against the last commit, it gains no
   line, so that a change to it can only delete, and the last commit holds it, so that no new code becomes a record;
 - a record of code is used by tests alone: no Python file imports it unless the file is itself a record or lies in
   tests/, and none lies in src/, whose code the build compiles;
-- every link of a Markdown file resolves to a file of the repository, never to one beside it, which a cloud session
-  lacks, and to a heading of it when it names one and the file is Markdown or a folder, a link such as
-  `paper.pdf#page=2` naming a place that only its file's reader knows;
-- every reference, a Markdown file followed by a section number or by a quoted heading or label, resolves;
+- every link of a Markdown file, Director's message aside, resolves to a file of the repository, never to one beside
+  it, which a cloud session lacks, and to a heading of it when it names one and the file is Markdown or a folder, a
+  link such as `paper.pdf#page=2` naming a place that only its file's reader knows;
+- every reference, a Markdown file followed by a section number or by a quoted heading or label, resolves, Director's
+  message aside too;
 - LALIMA_ANSWER.md names a file of the repository only in a link's text, its role line, its code, its quotations
   and a name after a possessive, such as "Newproject's AGENTS.md" or "its AGENTS.md", aside;
 - docs/index.md, proposals/index.md and references/index.md name every file of their folder, and every file they
@@ -139,7 +144,7 @@ def comment_problems(texts: Mapping[str, str]) -> list[Problem]:
 
 
 BUDGETS = re.compile(r"Budgets, in characters, [^:]*: (.*?)\.\s")
-BUDGET = re.compile(r"(this file|[\w.]+\.md) (\d+)K and (\d+)K")
+BUDGET = re.compile(r"(this file|[\w.]+\.md) (\d+(?:\.\d+)?)K and (\d+(?:\.\d+)?)K")
 
 
 class Moment(enum.Enum):
@@ -157,8 +162,8 @@ class Budget:
     when it is reworked as a whole, and the `higher`, which every commit keeps it within."""
 
     path: str
-    lower: int
-    higher: int
+    lower: float
+    higher: float
 
     @property
     def reworked(self) -> Moment:
@@ -172,7 +177,7 @@ def stated_budgets(text: str, paths: Container[str]) -> list[Budget]:
     repository's files, by budgeted_path; none where `text` has no such sentence."""
     sentence = BUDGETS.search(text)
     found = BUDGET.findall(sentence.group(1)) if sentence else []
-    return [Budget(budgeted_path(name, paths), int(lower), int(higher)) for name, lower, higher in found]
+    return [Budget(budgeted_path(name, paths), float(lower), float(higher)) for name, lower, higher in found]
 
 
 def budgets(core: str, paths: Container[str], project: str) -> list[Budget] | None:
@@ -206,9 +211,12 @@ def budget_problems(texts: Mapping[str, str], moment: Moment = Moment.COMMIT) ->
         text = texts.get(budget.path, "")
         size = budgeted_size(text)
         if moment is Moment.COMMIT and size > budget.higher * 1000:
-            problems.append(Problem(budget.path, f"{size} characters, over its higher budget of {budget.higher}K"))
+            over = (
+                f"over its higher budget of {budget.higher:g}K: bring it back toward its lower one, {budget.lower:g}K"
+            )
+            problems.append(Problem(budget.path, f"{size} characters, {over}, as AGENTS.core.md §3 says"))
         elif moment is budget.reworked and size > budget.lower * 1000 and not common.stamped(text):
-            problems.append(Problem(budget.path, f"{size} characters, over its lower budget of {budget.lower}K"))
+            problems.append(Problem(budget.path, f"{size} characters, over its lower budget of {budget.lower:g}K"))
     return problems
 
 
@@ -235,12 +243,13 @@ def stamp_digest(body: str) -> str:
 
 def stamp_problems(texts: Mapping[str, str]) -> list[Problem]:
     """The rule that a copy of a shared file is never edited in the project: its text after the stamp still has the
-    digest that the stamp states."""
+    digest that the stamp states. A copy with an inline note of Director's is left out, so that a commit of Director's
+    passes; Lalima's turn deletes the note, and the copy is then checked."""
     problems: list[Problem] = []
     for path, text in texts.items():
         first, _, body = text.partition("\n")
         stamp = common.STAMP.search(first)
-        if stamp is not None and stamp_digest(body) != stamp.group(2):
+        if stamp is not None and stamp_digest(body) != stamp.group(2) and not common.WHOLE_NOTE.search(body):
             problems.append(Problem(path, f"edited by hand: change ouroboros's {stamp.group(1)} instead"))
     return problems
 
@@ -376,11 +385,12 @@ LINK = re.compile(r"\[[^\]]*\]\(([^)\s]+)\)")
 
 
 def link_problems(root: pathlib.Path, texts: Mapping[str, str]) -> list[Problem]:
-    """The rule that every link of a Markdown file, worklog.md left out as history, resolves to a file of the
-    repository, and to one of its headings when the link names one and the file is Markdown or a folder."""
+    """The rule that every link of a Markdown file, worklog.md left out as history and Director's message as
+    Director's, resolves to a file of the repository, and to one of its headings when the link names one and the file
+    is Markdown or a folder."""
     problems: list[Problem] = []
     for path, text in texts.items():
-        if not path.endswith(".md") or path == common.WORKLOG:
+        if not path.endswith(".md") or path in (common.WORKLOG, common.MESSAGE):
             continue
         for target in LINK.findall(outside_code(text)):
             message = unresolved(root, path, target, texts)
@@ -451,9 +461,10 @@ def shared_paths(texts: Mapping[str, str]) -> set[str]:
 def reference_problems(texts: Mapping[str, str]) -> list[Problem]:
     """The rule that a reference resolves: a Markdown file named, then a section number (`§3`), whose heading the
     file must have, a quoted heading or label (`"Levels"`), which the file must hold verbatim, or both. The shared
-    files, which name the headings of any project's files, and worklog.md, which is history, are left out."""
+    files, which name the headings of any project's files, worklog.md, which is history, and Director's message, which
+    may quote a heading renamed since, are left out."""
     problems: list[Problem] = []
-    skipped = shared_paths(texts) | {common.WORKLOG}
+    skipped = shared_paths(texts) | {common.WORKLOG, common.MESSAGE}
     for path, text in texts.items():
         if not path.endswith(".md") or path in skipped:
             continue
@@ -597,7 +608,7 @@ def public_problems(
       listed files, a link that would break in the public repository;
     - no listed file contains one of `words` (public.words_in), in its path or in what the public repository receives
       of its text (common.own_text)."""
-    published = [path for path in files if common.matches(path, patterns)]
+    published = [path for path in files if public.publishes(patterns, path)]
     shared = sources(texts)
     private = [path for path in published if common.matches(path, public.PRIVATE) and path not in shared]
     missing = sorted(shared - set(published)) if MANIFEST in published else []
@@ -640,13 +651,49 @@ def frozen_listing(root: pathlib.Path) -> int:
     return 0
 
 
+READ_AT_EVERY_START = frozenset({"AGENTS.md", "CLAUDE.md", "DIRECTOR_ANSWER.md", common.ANSWER, "open-questions.md"})
+"""The files at a repository's root that AGENTS.core.md §2 has every turn read, or that an agent's program loads."""
+
+
+def unlisted_reading(texts: Mapping[str, str]) -> list[str]:
+    """The Markdown files among `texts` that AGENTS.md names by their paths outside its section "Reading order", and
+    that this section names neither by their paths nor by their names. A folder that it names does not count for its
+    files, since the files of a folder are read as the work needs them. The agent's own files, and those that every
+    turn reads, are left out."""
+    agents = texts.get("AGENTS.md", "")
+    order = re.search(r"^## Reading order\n(.*?)(?=^## |\Z)", agents, re.MULTILINE | re.DOTALL)
+    listed = order.group(1) if order else ""
+    others = agents.replace(listed, "")
+    return [
+        path
+        for path in texts
+        if path.endswith(".md")
+        and path not in READ_AT_EVERY_START
+        and not path.startswith(f"{common.AGENT_FOLDER}/")
+        and re.search(rf"(?<![\w/.-]){re.escape(path)}(?![\w-])", others)
+        and pathlib.PurePosixPath(path).name not in listed
+    ]
+
+
+def reading_listing(root: pathlib.Path) -> int:
+    """Prints what unlisted_reading finds in the repository at `root`, for a cleanup to judge. A listing, it never
+    fails."""
+    found = unlisted_reading(texts_in(root, common.listed_files(root)))
+    for path in found:
+        print(f"Reading: {path}")
+    print(f'Reading: {len(found)} files that AGENTS.md names elsewhere, and its "Reading order" does not')
+    return 0
+
+
 def main(argv: Sequence[str]) -> int:
     """Checks the repository at the folder that `argv` names, or the current one, and prints the problems; with
-    --commit, the notes and the comments are left out; with --frozen, it lists the frozen code instead; with another
-    option, it prints its usage."""
-    invocation = common.folder_and_flags(argv, {"--commit", "--frozen"}, __doc__ or "")
+    --commit, the notes and the comments are left out; with --frozen or --reading, it prints that listing instead;
+    with another option, it prints its usage."""
+    invocation = common.folder_and_flags(argv, {"--commit", "--frozen", "--reading"}, __doc__ or "")
     if "--frozen" in invocation.flags:
         return frozen_listing(invocation.root)
+    if "--reading" in invocation.flags:
+        return reading_listing(invocation.root)
     return report(problems_in(invocation.root, notes="--commit" not in invocation.flags))
 
 

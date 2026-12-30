@@ -226,9 +226,9 @@ class TurnTest(unittest.TestCase):
         self.assertTrue(all(brief.endswith(ending) for brief in briefs))
 
     def test_cleanup_read_brief(self) -> None:
-        """The brief of a focus of the cleanup's second pass is the text under "The task", then that under the focus's
-        heading, then the files given, then that under "The report". Soundness needs files, all there, Consistency
-        takes none, and a file of briefs without one of the three parts gives none."""
+        """The brief of a cleanup's reading is the text under "The task", then that under the reading's heading, then
+        the files given, then that under "The report". Soundness needs files, all there, Consistency takes none, and a
+        file of briefs without one of the three parts gives none."""
         parts = (
             "## The task\n\nRead.\n\n## Consistency\n\nCompare.\n\n## Soundness\n\nWeigh.\n\n## The report\n\nReport.\n"
         )
@@ -236,8 +236,8 @@ class TurnTest(unittest.TestCase):
             self.assertEqual(turn.cleanup_read_brief(root, "consistency", []), "Read.\n\nCompare.\n\nReport.\n")
             sound = "Read.\n\nWeigh.\n\nThe files to read:\n\n- a.md\n- b.md\n\nReport.\n"
             self.assertEqual(turn.cleanup_read_brief(root, "soundness", ["a.md", "b.md"]), sound)
-            wrong = {"no such file: c.md": ("soundness", ["a.md", "c.md"]), "it alone": ("soundness", list[str]())}
-            for reason, (focus, files) in {**wrong, "and it alone": ("consistency", ["a.md"])}.items():
+            wrong = {"no such file: c.md": ("soundness", ["a.md", "c.md"]), "are given": ("soundness", list[str]())}
+            for reason, (focus, files) in {**wrong, "they alone": ("consistency", ["a.md"])}.items():
                 with self.assertRaisesRegex(turn.NoBrief, reason):
                     turn.cleanup_read_brief(root, focus, files)
             with contextlib.chdir(root):
@@ -250,12 +250,17 @@ class TurnTest(unittest.TestCase):
                 turn.cleanup_read_brief(root, "consistency", [])
 
     def test_shared_cleanup_read_briefs(self) -> None:
-        """Ouroboros's own lalima/CLEANUP_READ.md gives each focus a brief, each with its own question alone."""
+        """Ouroboros's own lalima/CLEANUP_READ.md gives each reading a brief, each with its own question alone."""
         text = (pathlib.Path(__file__).resolve().parent.parent / common.CLEANUP_READ).read_text()
-        questions = {"consistency": "contradict each other?", "soundness": "follow from what is stated for it?"}
+        questions = {
+            "consistency": "contradict each other?",
+            "soundness": "follow from what is stated for it?",
+            "repetition": "that another file already says",
+        }
+        self.assertEqual(questions.keys(), turn.CLEANUP_READS.keys())
         with repository({common.CLEANUP_READ: text, "a.md": "a\n"}) as root:
-            for focus, files in (("consistency", list[str]()), ("soundness", ["a.md"])):
-                brief = turn.cleanup_read_brief(root, focus, files)
+            for focus, is_given in turn.CLEANUP_READS.items():
+                brief = turn.cleanup_read_brief(root, focus, ["a.md"] if is_given else [])
                 asked = [name for name, question in questions.items() if question in brief]
                 self.assertEqual(asked, [focus])
 
@@ -446,7 +451,7 @@ class TurnTest(unittest.TestCase):
         """The end shows the size of each file that AGENTS.core.md gives budgets, beside its two budgets, as hygiene.py
         measures it, and when each applies: a line's end of two characters counts as one, and a missing file counts
         0."""
-        budgets = "this file 30K and 34K, AGENTS.md 5K and 7K, STATE.md 4K and 8K, LALIMA_ANSWER.md 4K and 5K"
+        budgets = "this file 30K and 34K, AGENTS.md 5K and 7K, STATE.md 4K and 8K, LALIMA_ANSWER.md 3.5K and 5K"
         core = f"# Core\n\nBudgets, in characters, the lower at a cleanup's end: {budgets}. More.\n"
         with repository({"lalima/AGENTS.core.md": core, "AGENTS.md": b"# Rules\r\n\r\nOne.\r\n"}) as root:
             shown = outcome(lambda: turn.show_budgets(root)).printed
@@ -454,7 +459,7 @@ class TurnTest(unittest.TestCase):
             f"turn.py: AGENTS.core.md: {len(core)} characters, of 30K at a cleanup's end, 34K always",
             "turn.py: AGENTS.md: 14 characters, of 5K at a cleanup's end, 7K always",
             "turn.py: STATE.md: 0 characters, of 4K at a cleanup's end, 8K always",
-            "turn.py: LALIMA_ANSWER.md: 0 characters, of 4K before the cold read, 5K always",
+            "turn.py: LALIMA_ANSWER.md: 0 characters, of 3.5K before the cold read, 5K always",
         ]
         self.assertEqual(shown.splitlines(), expected)
         raised = "# Rules\n\nBudgets, in characters, raised: STATE.md 5K and 10K.\n"
@@ -627,7 +632,7 @@ class TurnTest(unittest.TestCase):
             "ouroboros/vendored.txt": "core a.md\n",
             "ouroboros/DIRECTOR_ANSWER.md": "Go on.\n",
             "ouroboros/a.md": f"{OPEN}A note.|>\n",
-            "ouroboros/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## For the ouroprojects\n\n- s: Lost.\n",
+            "ouroboros/lalima/INSTRUCTIONS.md": "# Instructions\n\n- s: Lost.\n",
             "p/ouroboros.txt": "templates 0\n",
             "p/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## Awaiting Ouroboros\n\n- A shared rule.\n",
         }
@@ -696,14 +701,17 @@ class TurnTest(unittest.TestCase):
         in ignore/ are not notes."""
         note = f"{OPEN}Why?|>"
         steps: list[tuple[int, dict[str, str | bytes]]] = [
-            (1, {turn.MESSAGE: "Before.\n", "a.md": f"{OPEN}Old.|>\n", "b.md": "b\n"}),
+            (1, {common.MESSAGE: "Before.\n", "a.md": f"{OPEN}Old.|>\n", "b.md": "b\n"}),
             (2, {common.WORKLOG: "One.\n"}),
-            (3, {turn.MESSAGE: "Go.\n", "a.md": f"A claim. {note}\n", "c.bin": b"\0" + note.encode()}),
-            (4, {turn.MESSAGE: f"Go on. {OPEN}Mine.|>\n", "ignore/a.md": f"{OPEN}Hidden.|>\n", "d.md": f"`{note}`\n"}),
+            (3, {common.MESSAGE: "Go.\n", "a.md": f"A claim. {note}\n", "c.bin": b"\0" + note.encode()}),
+            (
+                4,
+                {common.MESSAGE: f"Go on. {OPEN}Mine.|>\n", "ignore/a.md": f"{OPEN}Hidden.|>\n", "d.md": f"`{note}`\n"},
+            ),
             (5, {"a.md": "A claim.\n", "b.md": f"b\n{note}\n"}),
             (6, {common.WORKLOG: "Two.\n", "b.md": "b\n"}),
             (7, {common.WORKLOG: "Three.\n"}),
-            (8, {turn.MESSAGE: "Next.\n"}),
+            (8, {common.MESSAGE: "Next.\n"}),
         ]
         with repository({}) as root:
             for day, files in steps:
@@ -725,7 +733,7 @@ class TurnTest(unittest.TestCase):
         files = {
             f"{name}/{path}": text
             for name, mark in marks.items()
-            for path, text in ((mark, ""), (common.CHECKPOINT, STEP_BACK.format(0)), (turn.MESSAGE, f"For {name}.\n"))
+            for path, text in ((mark, ""), (common.CHECKPOINT, STEP_BACK.format(0)), (common.MESSAGE, f"For {name}.\n"))
         }
         with repository(files) as folder:
             for name in marks:
@@ -882,23 +890,25 @@ class TurnTest(unittest.TestCase):
     def test_instructions(self) -> None:
         """A project's start prints the instructions that the last commit of each other project leaves for it, each
         with the items nested under it, whatever the case of the folder's letters; an instruction not yet committed,
-        another project's instruction and an item of another section are left out. A project that leaves none is not
+        another project's instruction and an item of CHECKPOINT.md are left out. A project that leaves none is not
         named, but for Ouroboros. A folder that is no ouroproject has no instructions to read, and neither has an
-        Ouroboros or an ouroproject for which none is left. An instruction for no project gets a notice."""
-        left = "- p: Delete a rule.\n  - Keep the rest.\n- P: List the records.\n- q: Nothing.\n- s: Lost.\n"
-        checkpoint = f"# CHECKPOINT\n\n## For the ouroprojects\n\n{left}\n## Awaiting Director\n\n- p: Other.\n"
+        Ouroboros or an ouroproject for which none is left. An instruction for several projects reaches each. One for
+        no project gets a notice."""
+        left = "- p: Delete a rule.\n  - Keep the rest.\n- q, P: List the records.\n- q: Nothing.\n- s: Lost.\n"
+        instructions = f"# Instructions\n\n{left}"
         files = {
             "ouroboros/vendored.txt": "core a.md\n",
-            "ouroboros/lalima/CHECKPOINT.md": checkpoint,
+            "ouroboros/lalima/INSTRUCTIONS.md": instructions,
+            "ouroboros/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## Awaiting Director\n\n- p: Other.\n",
             "p/ouroboros.txt": "templates 0\n",
             "q/a.md": "a\n",
             "r/ouroboros.txt": "templates 0\n",
-            "r/lalima/CHECKPOINT.md": "# CHECKPOINT\n\n## For the ouroprojects\n\n- p: Correct a figure.\n",
+            "r/lalima/INSTRUCTIONS.md": "# Instructions\n\n- p: Correct a figure.\n",
         }
         with repository(files) as folder:
             commit(folder)
-            later = checkpoint.replace("- s: Lost.\n", "- s: Lost.\n- p: Not committed.\n")
-            (folder / "ouroboros" / "lalima/CHECKPOINT.md").write_text(later, newline="\n")
+            later = f"{instructions}- p: Not committed.\n"
+            (folder / "ouroboros" / "lalima/INSTRUCTIONS.md").write_text(later, newline="\n")
             expected = {
                 "Ouroboros": ["Delete a rule.\n  - Keep the rest.", "List the records."],
                 "r": ["Correct a figure."],
@@ -908,7 +918,7 @@ class TurnTest(unittest.TestCase):
             self.assertEqual(turn.instructions_for(folder / "q"), {})
             self.assertEqual(turn.instructions_for(folder / "ouroboros"), {})
             notice = "turn.py: an instruction is left for {}, which is no project beside this one"
-            self.assertEqual(turn.strays(folder / "ouroboros"), [notice.format("q"), notice.format("s")])
+            self.assertEqual(turn.strays(folder / "ouroboros"), [notice.format(name) for name in ("q", "q", "s")])
             self.assertEqual(turn.strays(folder / "r"), [])
             for project, said in (
                 ("p", "From Ouroboros:\n- Delete a rule.\n"),
@@ -919,24 +929,22 @@ class TurnTest(unittest.TestCase):
                 with contextlib.redirect_stdout(printed):
                     turn.start(folder / project)
                 self.assertIn(said, printed.getvalue())
-        with repository({"p/ouroboros.txt": "templates 0\n", "ouroboros/lalima/CHECKPOINT.md": checkpoint}) as folder:
+        left_by_ouroboros = {"ouroboros/lalima/INSTRUCTIONS.md": instructions}
+        with repository({"p/ouroboros.txt": "templates 0\n", **left_by_ouroboros}) as folder:
             self.assertEqual(turn.instructions_for(folder / "p"), {})
-        with repository(
-            {"ouroboros/vendored.txt": "core a.md\n", "ouroboros/lalima/CHECKPOINT.md": checkpoint}
-        ) as folder:
+        with repository({"ouroboros/vendored.txt": "core a.md\n", **left_by_ouroboros}) as folder:
             self.assertEqual(turn.strays(folder / "ouroboros"), [])
 
     def test_linked_worktree(self) -> None:
         """In a linked worktree, such as one that Claude Code makes for a session, the last commit is the worktree's
         own, not that of the repository's main worktree; so are the commits from which Ouroboros reads the requests
-        of an ouroproject's CHECKPOINT.md, and an ouroproject the instructions of Ouroboros's."""
-        checkpoint = "# CHECKPOINT\n\n## {}\n\n- {}\n"
-        ouroboros, project = "ouroboros/lalima/CHECKPOINT.md", "p/lalima/CHECKPOINT.md"
+        of an ouroproject's CHECKPOINT.md, and an ouroproject the instructions of Ouroboros's INSTRUCTIONS.md."""
+        ouroboros, project = "ouroboros/lalima/INSTRUCTIONS.md", "p/lalima/CHECKPOINT.md"
         marks = {"ouroboros/vendored.txt": "core a.md\n", "p/ouroboros.txt": "templates 0\n"}
         with repository({**marks, ouroboros: "", project: ""}) as root:
             for rule in ("First.", "Later."):
-                (root / ouroboros).write_text(checkpoint.format(turn.FOR_PROJECTS, f"p: {rule}"), newline="\n")
-                (root / project).write_text(checkpoint.format("Awaiting Ouroboros", rule), newline="\n")
+                (root / ouroboros).write_text(f"# Instructions\n\n- p: {rule}\n", newline="\n")
+                (root / project).write_text(f"# CHECKPOINT\n\n## Awaiting Ouroboros\n\n- {rule}\n", newline="\n")
                 commit(root)
             with linked_worktree(root) as linked:
                 self.assertEqual(turn.last_commit(linked), turn.git_text(linked, "rev-parse", "HEAD"))

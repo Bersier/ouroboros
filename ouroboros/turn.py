@@ -8,6 +8,7 @@
     py -3.15 -m ouroboros.turn cold-read ROUND
     py -3.15 -m ouroboros.turn cleanup-read consistency
     py -3.15 -m ouroboros.turn cleanup-read soundness FILE ...
+    py -3.15 -m ouroboros.turn cleanup-read repetition FILE
 
 `start`, from the repository's root, prints in one run what a turn reads first:
 
@@ -21,9 +22,10 @@
    (common.projects). A project's name is its folder's, whatever the case of its letters, and a public
    ouroproject's folder is the one that holds both of its repositories;
 4. under "From" and each other project's name, the instructions that its session left for this project's Lalima
-   (AGENTS.core.md §3). They are the items under "For the ouroprojects" in the CHECKPOINT.md of its last commit that
-   open with the name of this project's folder and a colon, as in "- newproject: Delete what repeats the core.". An
-   instruction of this project's own that names no project beside it gets a notice, since no start prints it;
+   (AGENTS.shared.md, "3. An instruction to another project"). They are the items of the INSTRUCTIONS.md of its last
+   commit that open with the name of this project's folder, alone or among others that commas separate, and a colon,
+   as in "- newproject, oldproject: Delete what repeats the core.". An instruction of this project's own that names no
+   project beside it gets a notice, since no start prints it;
 5. at a turn whose step-back is due, what the step-back reads (AGENTS.recurring.md, "2. The step-back"). It is due when
    CHECKPOINT.md counts no turn left to it, and some to the cleanup of the whole project, which otherwise puts it off.
    The last step-back is the commit that last reset its count, and the start prints, since then:
@@ -90,9 +92,10 @@ After a sub-turn, `end` commits even when nothing changed, so that the turn's la
 
 `cleanup`, from the repository's root, prints in one run the listings of a cleanup of the whole project
 (AGENTS.recurring.md, "1. The cleanup"), in the order of its passes: those of `unused.py`, `hygiene.py --frozen`,
-`duplicates.py --strict`, `conventions.py --long`, in a project with build.py and build.sbt the scanner's
-`ouroboros.ConventionsCheck --long`, then `names.py`, `versions.py`, `prose.py --all`, `docstrings.py --overrides`,
-`conventions.py --casts` and `conventions.py --numbers`, then what codespell's hook prints when run over every file.
+`hygiene.py --reading`, `duplicates.py --strict`, `conventions.py --long`, in a project with build.py and build.sbt
+the scanner's `ouroboros.ConventionsCheck --long`, then `names.py`, `versions.py`, `prose.py --all`,
+`docstrings.py --overrides`, `conventions.py --casts` and `conventions.py --numbers`, then what codespell's hook
+prints when run over every file.
 That hook rewrites what it corrects, as at a commit; the run changes no other tracked file, and commits nothing.
 mutation.py is left out: Lalima runs it on its own once the code is cleaned up, so that it tests the cleaned code. A
 summary comes first, each listing's number of lines and its command's exit status, so that Lalima sees when its shell
@@ -106,10 +109,10 @@ Lalima then reworks the answer as a whole, so that the fixes of the three rounds
 (AGENTS.core.md §1, "The answer").
 
 `cleanup-read`, from the repository's root, prints the brief of an agent that reads for a focus of the cleanup's
-second pass (AGENTS.recurring.md, "1. The cleanup"), as lalima/CLEANUP_READ.md gives it: the text under its heading
-"The task", then that under the focus's own heading, then the list of the FILEs, which Soundness needs and Consistency
-has not, then the text under "The report". It fails, printing a notice, where the file lacks one of the three, or where
-a FILE is missing.
+second pass, or for what a file repeats before its budgets are raised (AGENTS.recurring.md, "1. The cleanup"), as
+lalima/CLEANUP_READ.md gives it: the text under its heading "The task", then that under the reading's own heading, then
+the list of the FILEs, which Soundness and Repetition need and Consistency has not, then the text under "The report". It
+fails, printing a notice, where the file lacks one of the three, or where a FILE is missing.
 """
 
 from __future__ import annotations
@@ -271,6 +274,7 @@ class Listing:
 TOOL_LISTINGS = (
     ("unused.py",),
     ("hygiene.py", "--frozen"),
+    ("hygiene.py", "--reading"),
     ("duplicates.py", "--strict"),
     ("conventions.py", "--long"),
     ("names.py",),
@@ -342,7 +346,7 @@ def show_budgets(root: pathlib.Path) -> None:
         path = root / budget.path
         size = hygiene.budgeted_size(path.read_text()) if path.is_file() else 0
         when = "before the cold read" if budget.reworked is hygiene.Moment.COLD_READ else "at a cleanup's end"
-        print(f"turn.py: {path.name}: {size} characters, of {budget.lower}K {when}, {budget.higher}K always")
+        print(f"turn.py: {path.name}: {size} characters, of {budget.lower:g}K {when}, {budget.higher:g}K always")
 
 
 def worklog_lines(root: pathlib.Path) -> list[str]:
@@ -470,10 +474,6 @@ def totals_by_label(counts: Sequence[str]) -> list[str]:
     return [f"{count} {label}" for label, count in ordered]
 
 
-MESSAGE = "DIRECTOR_ANSWER.md"
-"""Director's message, at the repository's root."""
-
-
 @dataclass(frozen=True, slots=True)
 class Change:
     """What a `commit`, made on the day `day`, did to the file at `path`: git's names of the file's contents `before`
@@ -518,8 +518,8 @@ def messages_in(changes: Sequence[Change], texts: Mapping[str, str]) -> list[str
     latest: Change | None = None
     for _, group in itertools.groupby(changes, key=lambda change: change.commit):
         changed = {change.path: change for change in group}
-        if MESSAGE in changed:
-            latest = changed[MESSAGE]
+        if common.MESSAGE in changed:
+            latest = changed[common.MESSAGE]
         if latest is not None and not changed.keys().isdisjoint((common.WORKLOG, "worklog.md")):
             found.append(latest)
             latest = None
@@ -533,7 +533,7 @@ def notes_in(changes: Sequence[Change], texts: Mapping[str, str]) -> list[str]:
     that are text: those that no file changed by the same commit held before it, a note that moves being no new one."""
     found: dict[str, str] = {}
     for _, group in itertools.groupby(changes, key=lambda change: change.commit):
-        changed = [change for change in group if change.path != MESSAGE]
+        changed = [change for change in group if change.path != common.MESSAGE]
         held = {note for change in changed for note in common.WHOLE_NOTE.findall(texts.get(change.before, ""))}
         for change in changed:
             for note in common.WHOLE_NOTE.findall(texts.get(change.after, "")):
@@ -709,14 +709,10 @@ def notes(root: pathlib.Path) -> list[str]:
     line being the one where the note opens."""
     found: list[str] = []
     for path in common.listed_files(root):
-        text = (hygiene.text_of(root / path) if path != MESSAGE else None) or ""
+        text = (hygiene.text_of(root / path) if path != common.MESSAGE else None) or ""
         matches = common.WHOLE_NOTE.finditer(text)
         found.extend(f"{path}:{text.count('\n', 0, match.start()) + 1}: {match[0]}" for match in matches)
     return found
-
-
-FOR_PROJECTS = "For the ouroprojects"
-"""The heading of a project's CHECKPOINT.md over the instructions that its session leaves for other projects."""
 
 
 def section(text: str, heading: str) -> str:
@@ -733,16 +729,13 @@ BRIEF_TASK = "The task"
 BRIEF_REPORT = "The report"
 """The heading of a file of briefs over the text that ends each of its briefs."""
 
-SOUNDNESS = "soundness"
-"""The focus of the cleanup's second pass whose agents are each given files to read."""
-
-READ_FOCUSES = ("consistency", SOUNDNESS)
-"""The focuses of the cleanup's second pass, each the heading of its section of lalima/CLEANUP_READ.md, whatever the
-case of its letters."""
+CLEANUP_READS = {"consistency": False, "soundness": True, "repetition": True}
+"""The readings of a cleanup that fresh agents do, each by the heading of its section of lalima/CLEANUP_READ.md,
+whatever the case of its letters, with whether its agents are given files to read."""
 
 
 class NoBrief(Exception):
-    """A round of the cold read, or a focus of the cleanup's second pass, without a brief, with the reason."""
+    """A round of the cold read, or a reading of a cleanup, without a brief, with the reason."""
 
 
 def cold_read_brief(root: pathlib.Path, number: int) -> str:
@@ -758,14 +751,15 @@ def cold_read_brief(root: pathlib.Path, number: int) -> str:
     budgeted = [name for name in (common.CORE, "AGENTS.md", common.ANSWER) if (root / name).is_file()]
     long = hygiene.budget_problems(hygiene.texts_in(root, budgeted), hygiene.Moment.COLD_READ) if number == 1 else []
     if long:
-        raise NoBrief(f'{long[0]}: rework it as a whole before the cold read (AGENTS.core.md §1, "The answer")')
+        how = 'leave out or merge whole points, rather than shorten sentences (AGENTS.core.md §1, "The answer")'
+        raise NoBrief(f"{long[0]}: before the cold read, {how}")
     return "\n\n".join(parts) + "\n"
 
 
 def cleanup_read_brief(root: pathlib.Path, focus: str, files: Sequence[str]) -> str:
-    """The brief of an agent that reads the `files` for the `focus` of the cleanup's second pass in the repository at
-    `root`, as the module's docstring says. Raises NoBrief where lalima/CLEANUP_READ.md is missing or lacks one of the
-    brief's three parts, where a file is missing, or where Soundness is given none, or Consistency any."""
+    """The brief of an agent that reads the `files` for the `focus`, one of CLEANUP_READS, in the repository at `root`,
+    as the module's docstring says. Raises NoBrief where lalima/CLEANUP_READ.md is missing or lacks one of the brief's
+    three parts, where a file is missing, or where a reading of files is given none, or another one any."""
     path = root / common.CLEANUP_READ
     text = path.read_text() if path.is_file() else ""
     task, own, report = (section(text, heading) for heading in (BRIEF_TASK, focus, BRIEF_REPORT))
@@ -773,8 +767,9 @@ def cleanup_read_brief(root: pathlib.Path, focus: str, files: Sequence[str]) -> 
         raise NoBrief(f"{common.CLEANUP_READ} is missing, or lacks a section that the brief of {focus} needs")
     if missing := [file for file in files if not (root / file).is_file()]:
         raise NoBrief(f"no such file: {', '.join(missing)}")
-    if bool(files) != (focus == SOUNDNESS):
-        raise NoBrief(f"{SOUNDNESS} is given the files to read, and it alone")
+    if bool(files) != CLEANUP_READS[focus]:
+        given = [name for name, is_given in CLEANUP_READS.items() if is_given]
+        raise NoBrief(f"{' and '.join(given)} are given the files to read, and they alone")
     listed = ["\n".join(["The files to read:", "", *(f"- {file}" for file in files)])] if files else []
     return "\n\n".join([task, own, *listed, report]) + "\n"
 
@@ -795,7 +790,7 @@ def brief_asked(root: pathlib.Path, argv: Sequence[str]) -> Callable[[], str] | 
     match list(argv):
         case ["cold-read", number] if number.isdecimal():
             return lambda: cold_read_brief(root, int(number))
-        case ["cleanup-read", focus, *files] if focus in READ_FOCUSES:
+        case ["cleanup-read", focus, *files] if focus in CLEANUP_READS:
             return lambda: cleanup_read_brief(root, focus, files)
         case _:
             return None
@@ -838,32 +833,38 @@ def requests(root: pathlib.Path) -> list[str]:
 
 @dataclass(frozen=True, slots=True)
 class Instruction:
-    """An instruction that a project's session leaves for another project's Lalima (AGENTS.core.md §3): the `project`
+    """An instruction that a project's session leaves for another project's Lalima (AGENTS.shared.md): the `project`
     that it is for, by its name, and the instruction's `text`, with the items nested under it."""
 
     project: str
     text: str
 
 
-INSTRUCTION = re.compile(r"^- (\S+?): (.*?)(?=^- |\Z)", re.MULTILINE | re.DOTALL)
-"""An instruction for another project, an item of a CHECKPOINT.md that opens with the project's name and a colon: the
-name the first group, and the second the instruction's text, up to the next item of the first level."""
+INSTRUCTION = re.compile(r"^- (\S+?(?:, \S+?)*): (.*?)(?=^- |\Z)", re.MULTILINE | re.DOTALL)
+"""An instruction for other projects, an item of an INSTRUCTIONS.md that opens with the projects' names, separated by
+commas, and a colon: the names the first group, and the second the instruction's text, up to the next item of the
+first level."""
 
 
 def instructions_left(text: str) -> list[Instruction]:
-    """The instructions that a project whose CHECKPOINT.md is `text` leaves for others, in the file's order."""
-    return [Instruction(found[1], found[2].strip()) for found in INSTRUCTION.finditer(section(text, FOR_PROJECTS))]
+    """The instructions that a project whose INSTRUCTIONS.md is `text` leaves for others, in the file's order, one for
+    each project that an item names."""
+    return [
+        Instruction(project, found[2].strip())
+        for found in INSTRUCTION.finditer(text)
+        for project in found[1].split(", ")
+    ]
 
 
 def instructions_for(root: pathlib.Path) -> dict[str, list[str]]:
     """The instructions that the other projects leave for the one whose repository is at `root`, by the name of the
-    project that leaves them: those of the CHECKPOINT.md of its last commit, so that an instruction still being
+    project that leaves them: those of the INSTRUCTIONS.md of its last commit, so that an instruction still being
     written is not read. A project that leaves none is left out, but for Ouroboros, whose empty list tells a start
     that could read its instructions from one that could not, as in a cloud session."""
     name = project_name(root).casefold()
     found: dict[str, list[str]] = {}
     for other in projects_beside(root):
-        left = instructions_left(common.committed_agent_file(other, "HEAD", common.CHECKPOINT))
+        left = instructions_left(common.committed_agent_file(other, "HEAD", common.INSTRUCTIONS))
         mine = [instruction.text for instruction in left if instruction.project.casefold() == name]
         if mine or is_ouroboros(other):
             found[project_name(other)] = mine
@@ -871,10 +872,11 @@ def instructions_for(root: pathlib.Path) -> dict[str, list[str]]:
 
 
 def strays(root: pathlib.Path) -> list[str]:
-    """A notice for each instruction of the CHECKPOINT.md of the repository at `root` that names no project beside it,
-    which no start would print; none where no project is beside it, as in a cloud session."""
+    """A notice for each instruction of the INSTRUCTIONS.md of the repository at `root` that names no project beside
+    it, which no start would print; none where no project is beside it, as in a cloud session."""
     names = {project_name(other).casefold() for other in projects_beside(root)}
-    left = instructions_left(checkpoint_text(root)) if names else []
+    file = root / common.INSTRUCTIONS
+    left = instructions_left(file.read_text()) if names and file.is_file() else []
     return [
         f"turn.py: an instruction is left for {instruction.project}, which is no project beside this one"
         for instruction in left
@@ -884,7 +886,7 @@ def strays(root: pathlib.Path) -> list[str]:
 
 def start(root: pathlib.Path) -> int:
     """Prints what a turn of the repository at `root` reads first, as the module's docstring says."""
-    message = root / MESSAGE
+    message = root / common.MESSAGE
     print(hygiene.text_of(message) if message.is_file() else "turn.py: no DIRECTOR_ANSWER.md")
     print("Inline notes:", *(notes(root) or ["none"]), sep="\n")
     asked = requests(root)

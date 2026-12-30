@@ -128,7 +128,12 @@ class HygieneTest(unittest.TestCase):
         core = "Budgets, in characters, the lower at a cleanup's end: this file 1K and 1K, STATE.md 0K and 1K. More.\n"
         self.assertEqual(problems({"lalima/AGENTS.core.md": core, "lalima/STATE.md": "x" * 999 + "\n"}), [])
         over = problems({"lalima/AGENTS.core.md": core, "lalima/STATE.md": "x" * 1000 + "\n"})
-        self.assertEqual(over, ["lalima/STATE.md: 1001 characters, over its higher budget of 1K"])
+        self.assertEqual([line.split(":")[0] for line in over], ["lalima/STATE.md"])
+        self.assertIn("1001 characters, over its higher budget of 1K: bring it back toward its lower one, 0K", over[0])
+        halves = "Budgets, in characters, two each: this file 1K and 1K, STATE.md 0.2K and 0.5K. More.\n"
+        for size, count in ((500, 0), (501, 1)):
+            texts = {"lalima/AGENTS.core.md": halves, "lalima/STATE.md": "x" * size}
+            self.assertEqual(len(hygiene.budget_problems(texts)), count)
         for text in ("No budgets.\n", "Budgets, in characters, about: this file 1K, STATE.md 1K. More.\n"):
             unbudgeted = hygiene.budget_problems({"lalima/AGENTS.core.md": text})
             self.assertEqual([problem.path for problem in unbudgeted], ["lalima/AGENTS.core.md"])
@@ -193,10 +198,8 @@ class HygieneTest(unittest.TestCase):
                 "README.md: 1501 characters, over its lower budget of 1K",
             ],
         )
-        self.assertEqual(
-            [str(problem) for problem in hygiene.budget_problems({**texts, "README.md": "y" * 2001})],
-            ["README.md: 2001 characters, over its higher budget of 2K"],
-        )
+        over = hygiene.budget_problems({**texts, "README.md": "y" * 2001})
+        self.assertEqual([problem.path for problem in over], ["README.md"])
         self.assertEqual(len(hygiene.budget_problems({**texts, "AGENTS.md": "No budgets.\n"})), 1)
 
     def test_stamps(self) -> None:
@@ -206,6 +209,9 @@ class HygieneTest(unittest.TestCase):
         self.assertEqual(problems({"x.md": intact}), [])
         edited = stamped("x.md", "a shared file, edited\n", DIGEST_OF_SAMPLE)
         self.assertEqual(problems({"x.md": edited}), ["x.md: edited by hand: change ouroboros's x.md instead"])
+        noted = stamped("x.md", "a shared file\n<" + "|Why?|>\n", DIGEST_OF_SAMPLE)
+        self.assertEqual(problems({"x.md": noted}, notes=False), [])
+        self.assertEqual(len(problems({"x.md": noted})), 1)
 
     def test_stamp_on_first_line_only(self) -> None:
         """A file is a copy only if its first line is a stamp: a stamp on a later line, quoted, makes no copy."""
@@ -285,6 +291,26 @@ class HygieneTest(unittest.TestCase):
                 self.assertEqual(hygiene.main(["--frozen", str(root)]), 0)
         expected = ["old/a.py: 2 lines", "old/b.java: 1 lines", "2 files of frozen code, 3 lines in all"]
         self.assertEqual([line.removeprefix("Frozen: ") for line in printed.getvalue().splitlines()], expected)
+
+    def test_reading_listing(self) -> None:
+        """With --reading, the run lists each Markdown file that AGENTS.md names by its path outside its section
+        "Reading order", and that this section names neither by its path nor by its name, though it may name its
+        folder. The files that every turn reads and the agent's own are left out, and so are a longer path that ends
+        with a file's and a file that AGENTS.md names nowhere. The listing never fails."""
+        rules = (
+            "# Rules\n\n*The rules.*\n\n## The project\n\nChoices are judged by docs/method.md, docs/aims.md and "
+            "docs/words.md (open-questions.md, lalima/CONVENTIONS.md, other/docs/far.md, src/a.scala).\n\n"
+            "## Reading order\n\ndocs/, docs/aims.md first, then words.md.\n\n## Code\n\nSee docs/runs.md.\n"
+        )
+        named = ("method", "aims", "words", "far", "runs", "silent")
+        paths = [f"docs/{name}.md" for name in named] + ["open-questions.md", "lalima/CONVENTIONS.md", "src/a.scala"]
+        printed = io.StringIO()
+        texts = {**dict.fromkeys(paths, "# A file\n"), "AGENTS.md": rules}
+        with repository(texts) as root, contextlib.redirect_stdout(printed):
+            self.assertEqual(hygiene.main(["--reading", str(root)]), 0)
+        self.assertEqual(printed.getvalue().splitlines()[:-1], ["Reading: docs/method.md", "Reading: docs/runs.md"])
+        self.assertIn("2 files", printed.getvalue().splitlines()[-1])
+        self.assertEqual(hygiene.unlisted_reading({}), [])
 
     def test_use(self) -> None:
         """A record of code may be imported by a test or by another record, however the import names it; an import of
@@ -404,8 +430,11 @@ class HygieneTest(unittest.TestCase):
         self.assertEqual(problems({"a.md": 'b.md, "The `x` rule"\n', "b.md": labeled}), [])
 
     def test_reference_files(self) -> None:
-        """References are checked in Markdown files, but for the shared files and worklog.md; a reference names a file
-        by its path or by its name, and one to a file that the repository does not hold is not checked."""
+        """References are checked in Markdown files, but for the shared files, worklog.md and Director's message, whose
+        links are not checked either; a reference names a file by its path or by its name, and one to a file that the
+        repository does not hold is not checked."""
+        message = {"DIRECTOR_ANSWER.md": "x.md §9, and [a page](gone.md)\n", "x.md": "# X\n"}
+        self.assertEqual(problems(message), [])
         texts = {
             "a.txt": "x.md §9\n",
             "b.md": "c.md §9, and missing.md §1\n",

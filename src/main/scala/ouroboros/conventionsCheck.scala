@@ -214,8 +214,9 @@ object ConventionsCheck:
 
   /**
     * The Markdown files of the repository at [[root]], those that git tracks or would track and that the working tree
-    * holds, without ignore/, Director's folder, which Lalima does not read, and without the project's [[records]]. A
-    * file deleted but not yet staged is left out, though git still lists it. Each file's path is [[root]]'s followed by
+    * holds, without ignore/, Director's folder, which Lalima does not read, without Director's message, which stays as
+    * Director wrote it, and without the project's [[records]]. A file deleted but not yet staged is left out, though
+    * git still lists it. Each file's path is [[root]]'s followed by
     * the file's path in the repository. A failure of git, as outside a repository, is an error, so that no run passes
     * having read no Markdown file.
     */
@@ -229,7 +230,8 @@ object ConventionsCheck:
     val output = String(process.getInputStream.nn.readAllBytes(), "UTF-8")
     if process.waitFor() != 0 then throw IllegalStateException(s"git ls-files failed in ${root.toString}: $output")
     else
-      val paths = output.split('\u0000').toList.filter(p => p.nonEmpty && !p.startsWith("ignore/")).sorted
+      def isDirectors(path: String): Boolean = path.startsWith("ignore/") || path == "DIRECTOR_ANSWER.md"
+      val paths = output.split('\u0000').toList.filter(p => p.nonEmpty && !isDirectors(p)).sorted
       paths.map(root.resolve(_).nn.toFile.nn).filter(_.isFile)
 
   /**

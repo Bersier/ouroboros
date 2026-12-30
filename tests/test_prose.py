@@ -328,8 +328,11 @@ class ProseTest(unittest.TestCase):
             self.assertFalse(passes(root))
 
     def test_text_from_unread_files(self) -> None:
-        """A passage that the last commit held only in a file that prose.py does not read counts as changed."""
-        with repository({"ignore/a.md": LONG + "\n", "DIRECTOR_ANSWER.md": LONG + "\n"}) as root:
+        """A passage that the last commit held only in a file that prose.py does not read counts as changed. Director's
+        message, Director's folder and Lalima's notes are such files."""
+        unread = ("ignore/a.md", "lalima/notes/a.md", "DIRECTOR_ANSWER.md", "lalima/INSTRUCTIONS.md")
+        with repository({path: LONG + "\n" for path in unread}) as root:
+            self.assertTrue(passes(root))
             commit(root)
             (root / "b.md").write_text(LONG + "\n", newline="\n")
             self.assertFalse(passes(root))

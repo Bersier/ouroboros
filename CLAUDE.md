@@ -9,7 +9,7 @@
   - it runs on Opus, by the Agent tool's `model: "opus"`, or on the session's own model when that one is cheaper, such as Sonnet;
   - its first round runs at the effort level low, by the Agent tool's `effort: "low"`, its second at medium, by `effort: "medium"`, and its third at high, by `effort: "high"`, so that each round reasons more than the one before;
   - `turn.py check` (AGENTS.core.md §1) runs in the background, started with the first round, and the files are left as they are until it ends.
-- **The cleanup's second pass** (AGENTS.recurring.md, "1. The cleanup") is read by subagents of the same type, on Opus or on the session's own model, at the session's effort, each given as its prompt what `turn.py cleanup-read` prints alone. They run at the same time, and the files are left as they are until they end.
+- **The cleanup's readers** (AGENTS.recurring.md, "1. The cleanup"), those of its second pass and the one before a raise of budgets, are subagents of the same type, on Opus or on the session's own model, at the session's effort, each given as its prompt what `turn.py cleanup-read` prints alone. They run at the same time, and the files are left as they are until they end.
 - **Waiting.** Lalima waits only once no other work is left to do meanwhile (AGENTS.core.md §1, "Waiting"), and then so that the wait ends when what it awaits ends:
   - a command that ends within ten minutes, such as `turn.py end`, runs in the foreground, with the Bash tool's `timeout` at its most, 600000 milliseconds, so that the call returns at the command's end;
   - for a command run in the background, or for an agent, Lalima ends its message, and the notification of the end resumes the turn at once. The message's last line says what it waits for and why nothing else can be done meanwhile, as in "Waiting for the training run: every other item of the queue awaits Director.", or, for the turn's last steps, "Waiting for the cold read's first round.";
@@ -28,7 +28,7 @@
   - a cost is an upper bound, since every session of Director's draws on the same limits, and no cost in a limit is kept from a turn during which that limit was reset.
 - **Handing tasks over** (AGENTS.core.md §1). Only a task of the kinds below is weighed for handing over. A fresh agent is started for it with the Agent tool, whose `model` picks its model:
   - Sonnet for a search or a count over many files, terminal work with long output, such as a build's log, or edits spelled out by a plan, such as a rename;
-  - Opus for code written to a stated objective, with its tests, when Lalima is on Fable.
+  - Opus for code written to a stated objective, with its tests, when Lalima is on Fable or on Opus.
 
   The task is handed over when its output would add to Lalima's context at least the tokens of the table below, about two tokens for every five characters of tool output and of text written. The threshold depends on how many requests of Lalima's session are expected to follow the task:
 
@@ -46,7 +46,7 @@
   - Claude Code runs only Claude's models. A model of another family, such as that of Codex, OpenAI's coding agent, needs a means of its own, which is blocked on Codex's installation.
 - **The prompt cache.** Each request resends the whole context window, which the cache serves for an hour on Director's plan. By the API's prices, a read from the cache costs a twentieth of the full price on Opus 5.5 and 5.6 and a fortieth on Fable 5.2, and a write to it costs twice the full price. Hence:
   - independent tool calls are sent in one message, which makes one request, and so are the edits that fix one round's problems, or they go into one plan of edit.py;
-  - a turn's first message, or in a new local session the one after the update from Ouroboros, carries `turn.py start` together with the reads of the files that AGENTS.core.md §2 has every turn read first, their names being known beforehand.
+  - a turn's first message, or in a new local session the one after the update from Ouroboros, carries `turn.py start` together with the reads of the first files of AGENTS.core.md §2, their names being known beforehand.
 - **How full the context window is** changes nothing in a turn (AGENTS.core.md §1, "Pacing"), but Lalima has cut its work after seeing the figure. So it avoids reading the figure:
   - the usage tool, which also reports how full the window of the session named is, is asked about another session;
   - session.py prints its sentence without the figures on which the sentence rests. Its option `--figures`, which prints them, is for a check of session.py itself.

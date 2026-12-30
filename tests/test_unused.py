@@ -85,12 +85,24 @@ class UnusedTest(unittest.TestCase):
             "proposals/open/x.md": "R is here.\n",
             common.STATE: "R is here too.\n",
         }
-        expected = [
-            'docs/glossary.md: the term "stamp", a single word',
-            'docs/glossary.md: the term "R", in fewer than 3 other files: 1',
-        ]
+        stamp, reviewer = common.digest("stamp"), common.digest("R")
+        expected = {
+            stamp: f'docs/glossary.md [{stamp}]: the term "stamp", a single word',
+            reviewer: f'docs/glossary.md [{reviewer}]: the term "R", in fewer than 3 other files: 1',
+        }
         self.assertEqual(unused.doubtful_entries(texts), expected)
-        self.assertEqual(unused.doubtful_entries({"a.md": "No glossary.\n"}), [])
+        self.assertEqual(unused.doubtful_entries({"a.md": "No glossary.\n"}), {})
+
+    def test_judged_terms(self) -> None:
+        """An entry of the glossary judged acceptable in JUDGED.md is listed no more, and its judgment is listed once
+        the entry is gone."""
+        key = common.digest("stamp")
+        glossary = "# Glossary\n\n## stamp\n\nThe first line of a copy.\n"
+        with repository({common.GLOSSARY: glossary, common.JUDGED: f"- unused.py {key}: looked up\n"}) as root:
+            self.assertEqual(unused.unused(root), [])
+            (root / common.GLOSSARY).write_text("# Glossary\n", newline="\n")
+            gone = f"{common.JUDGED}: unused.py {key}, whose finding is gone: looked up"
+            self.assertEqual(unused.unused(root), [gone])
 
     def test_files(self) -> None:
         """A proposal is listed when only the index and other proposals name it, and a reference when only the index

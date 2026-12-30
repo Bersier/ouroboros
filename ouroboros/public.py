@@ -8,8 +8,10 @@ The two repositories are folders of one folder, the project's, which lies in Dir
 Ouroboros. The private repository is an ordinary ouroproject, which holds everything, the results included, and in
 which the sessions work; the public one holds the files of the public list alone. The private repository's
 lalima/public.toml (common.PUBLIC), which no list publishes, names both: the public repository by its path from the
-private one's root, and the list by glob patterns of whole paths, matched as the records' are (common.matches). It may
-also list private words, such as the name of a private project, which nothing public may contain (words_in):
+private one's root, and the list by glob patterns of whole paths, matched as the records' are (common.matches). A
+folder named `independent`, which holds the code of an independent design, stays private unless a pattern names it
+(publishes). The file may also list private words, such as the name of a private project, which nothing public may
+contain (words_in):
 
     public_repository = "../project"
     public = ["README.md", "build.sbt", "src/main/**"]
@@ -198,9 +200,24 @@ def staged_tree(folder: pathlib.Path) -> dict[str, Entry]:
     return entries(output(folder, "ls-files", "--stage", "-z"), 1)
 
 
+INDEPENDENT = "independent"
+"""The name of the folder that holds the code of an independent design (AGENTS.independent.md, "2. The terms")."""
+
+
+def publishes(patterns: Sequence[str], path: str) -> bool:
+    """Whether the public list of glob `patterns` publishes the file at `path`: one of them matches it. The code of an
+    independent design is published only by a pattern that names its folder, INDEPENDENT, as Director's decision to
+    publish it would add, so that a pattern as wide as `src/**` leaves it out."""
+    if INDEPENDENT not in pathlib.PurePosixPath(path).parent.parts:
+        return common.matches(path, patterns)
+    return common.matches(
+        path, [pattern for pattern in patterns if INDEPENDENT in pathlib.PurePosixPath(pattern).parts]
+    )
+
+
 def listed(tree: Mapping[str, Entry], patterns: Sequence[str]) -> dict[str, Entry]:
-    """The files of `tree` that the public list's `patterns` match."""
-    return {path: entry for path, entry in tree.items() if common.matches(path, patterns)}
+    """The files of `tree` that the public list of `patterns` publishes."""
+    return {path: entry for path, entry in tree.items() if publishes(patterns, path)}
 
 
 def contents(folder: pathlib.Path, blobs: Iterable[str]) -> dict[str, bytes]:
@@ -459,7 +476,7 @@ def refuse_unimportable(found: Pair, commits: Sequence[str]) -> None:
     shared = {path for path, data in held.items() if common.stamped(common.decoded(data) or "")}
     for commit in commits:
         changed = changed_paths(found.public, commit)
-        off = [path for path in changed if not common.matches(path, found.patterns)]
+        off = [path for path in changed if not publishes(found.patterns, path)]
         if off:
             raise Refused(f"the public commit {commit} changes paths off the list: {', '.join(off)}")
         edited = ", ".join(path for path in changed if path in shared)

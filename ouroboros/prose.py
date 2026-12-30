@@ -62,8 +62,8 @@ The files read are the Markdown files that git tracks or would track, except fiv
 
 - those in ignore/, which Lalima does not read;
 - Director's message, any file named DIRECTOR_ANSWER.md;
-- the bookkeeping that every project holds, any file named worklog.md, CHECKPOINT.md, STATE.md, JUDGED.md or
-  REVIEW.md, templates included, which Director does not read;
+- the bookkeeping, which Director does not read: any file named worklog.md, CHECKPOINT.md, INSTRUCTIONS.md, STATE.md,
+  JUDGED.md or REVIEW.md, templates included, and the notes of lalima/notes/;
 - the copies of Ouroboros's shared files, whose text is checked in Ouroboros;
 - the project's records, the files that it keeps as they are, such as the transcript of a conversation, since
   restructuring a record would falsify it. The project's pyproject.toml lists them by glob patterns of whole paths,
@@ -97,11 +97,22 @@ SKIPPED = frozenset(
         "DIRECTOR_ANSWER.md",
         *(
             pathlib.PurePosixPath(path).name
-            for path in (common.WORKLOG, common.CHECKPOINT, common.STATE, common.JUDGED, common.REVIEW)
+            for path in (
+                common.WORKLOG,
+                common.CHECKPOINT,
+                common.INSTRUCTIONS,
+                common.STATE,
+                common.JUDGED,
+                common.REVIEW,
+            )
         ),
     }
 )
-"""The Markdown files never read: Director's message, and the bookkeeping, which Director does not read."""
+"""The Markdown files never read, by their names: Director's message, and the bookkeeping, which Director does not
+read."""
+
+UNREAD_FOLDERS = ("ignore/", f"{common.AGENT_FOLDER}/notes/")
+"""The folders never read: Director's own, and Lalima's scratchpad, which is free in form."""
 
 HIDDEN = re.compile(common.MARK + r"[MR]?\|.*?\|>|<!--.*?-->|<a id=\"[^\"]*\"></a>", re.DOTALL)
 """What a reader of a passage does not count as its text: Director's inline notes and, in paired mode, the comments
@@ -394,7 +405,9 @@ def git_paths(root: pathlib.Path, *arguments: str) -> list[str]:
 def readable(path: str) -> bool:
     """Whether prose.py reads the file at `path`, as far as its path tells: a Markdown file, outside ignore/, and
     neither Director's message nor bookkeeping."""
-    return path.endswith(".md") and pathlib.PurePosixPath(path).name not in SKIPPED and not path.startswith("ignore/")
+    return (
+        path.endswith(".md") and pathlib.PurePosixPath(path).name not in SKIPPED and not path.startswith(UNREAD_FOLDERS)
+    )
 
 
 def readable_paths(root: pathlib.Path, paths: Iterable[str]) -> list[str]:

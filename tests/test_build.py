@@ -21,6 +21,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+import types
 import unittest
 import urllib.error
 import urllib.request
@@ -701,8 +702,8 @@ class BuildTest(Machine):
 
     def test_check_objects(self) -> None:
         """The checks are the objects whose names end with Check, at the top level of the Scala files of either
-        source set, in any folder, each named with the package that its file declares; those of src/main/scala come
-        first, each set in the order of its files' paths."""
+        source set, in any folder, each named with the package that its file declares, and given with the digest of
+        its file; those of src/main/scala come first, each set in the order of its files' paths."""
         files = {
             "main/scala/Laws.scala": "object LawsCheck extends App\nobject LawsChecker\n",
             "main/scala/ouroboros/Scanner.scala": (
@@ -713,8 +714,13 @@ class BuildTest(Machine):
         }
         for path, text in files.items():
             self.source(path, 1000, text)
-        expected = ["LawsCheck", "ouroboros.ConventionsCheck", "ouroboros.sync.SyncCheck"]
-        self.assertEqual(build.check_objects(), expected)
+        texts = {name: hashlib.sha256(text.encode()).hexdigest() for name, text in files.items()}
+        expected = {
+            "LawsCheck": texts["main/scala/Laws.scala"],
+            "ouroboros.ConventionsCheck": texts["main/scala/ouroboros/Scanner.scala"],
+            "ouroboros.sync.SyncCheck": texts["test/scala/ouroboros/Sync.scala"],
+        }
+        self.assertEqual(list(build.check_objects().items()), list(expected.items()))
 
 
 class MainTest(Machine):
@@ -722,9 +728,12 @@ class MainTest(Machine):
     starts."""
 
     def setUp(self) -> None:
-        """Sets the machine up, with a project whose files are those of `listed`. Where both checks run, the first one
-        ends after the second if `is_first_last`."""
+        """Sets the machine up, with a project whose files are those of `listed`, and with a clock, `seconds`, which
+        each check that runs moves by a second. The file of each check has a digest that `sources` gives, else "0".
+        Where both checks run, the first one ends after the second if `is_first_last`."""
         super().setUp()
+        self.seconds = 0.0
+        self.sources: dict[str, str] = {}
         self.listed = ["README.md", "LALIMA_ANSWER.md", "lalima/STATE.md"]
         for path in self.listed:
             self.change(path)
@@ -756,15 +765,18 @@ class MainTest(Machine):
             done = finished(command, next((exits[part] for part in command if part in exits), 0), check)
             if options.get("stdout") == subprocess.PIPE:
                 done.stdout = f"{command[-1]} ran\n"
+                self.seconds += 1
             if command[-1] == CHECKS[1]:
                 second_ended.set()
             return done
 
         printed = io.StringIO()
+        checks = {name: self.sources.get(name, "0") for name in CHECKS}
         with (
             mock.patch.object(build, "toolchain", return_value=TOOLS) as chosen,
             mock.patch.object(build, "build", return_value="classes") as built,
-            mock.patch.object(build, "check_objects", return_value=CHECKS),
+            mock.patch.object(build, "check_objects", return_value=checks),
+            mock.patch.object(build, "time", types.SimpleNamespace(monotonic=lambda: self.seconds)),
             mock.patch.object(build, "fetch", return_value=7) as fetching,
             mock.patch.object(common, "physical_cores", return_value=8),
             mock.patch.object(subprocess, "run", side_effect=program) as run,
@@ -835,6 +847,53 @@ class MainTest(Machine):
         with mock.patch.object(build, "state_digest", side_effect=digests):
             self.assertEqual(self.checks_run(), CHECKS)
         self.assertEqual(self.checks_run(), CHECKS)
+
+    def test_failed_while_changed(self) -> None:
+        """A check that failed while a file changed has no pass left, so that it runs whatever the time."""
+        self.assertEqual(self.checks_run(), CHECKS)
+        self.change("README.md", "first")
+        with mock.patch.object(build, "state_digest", side_effect=[build.state_digest(TOOLS), "changed"]):
+            self.assertEqual(self.checks_run({CHECKS[1]: 1}), CHECKS)
+        with mock.patch.object(build, "LIMIT", 0.0):
+            self.assertEqual(self.checks_run(), CHECKS)
+
+    def test_limit(self) -> None:
+        """Once the limit has passed, no check starts that passed before the files changed, as a line says. The next
+        run starts with those that passed longest ago, so that each runs in turn. A run on the same files starts none
+        of those left, unless it is asked for all."""
+        own = [f"shapes.{letter}Check" for letter in "BCDEF"]
+        shared = CHECKS[:1]
+        with (
+            mock.patch.dict(globals(), CHECKS=[*shared, *own]),
+            mock.patch.object(build, "LIMIT", 3.0),
+            mock.patch.object(build, "checks_at_once", return_value=1),
+        ):
+            self.assertEqual(self.checks_run(), [*shared, *own])
+            for turn, expected in enumerate(([0, 1], [2, 3], [0, 4], [1, 2])):
+                self.change("README.md", str(turn))
+                self.assertEqual(self.checks_run(), [*shared, *(own[i] for i in expected)], turn)
+            passed = "build.py: checks that passed before on the same files, not run again: 2\n"
+            left = "build.py: checks left to later runs, which passed before the files changed: 3\n"
+            self.assertEqual(self.commanded(["check"]).printed, f"{shared[0]} ran\n{passed}{left}")
+            whole = [started.command[-1] for started in self.commanded(["check", "--all"]).started]
+            self.assertEqual(whole, [*shared, own[0], own[3], own[4]])
+            self.assertEqual(self.checks_run(), shared)
+
+    def test_needed(self) -> None:
+        """Whatever the time, a check runs that has no pass on record: a new one, one whose own file changed, and one
+        that failed when it last ran, on the same files too. A record of an earlier form holds no pass."""
+        names = [*CHECKS, "shapes.CCheck", "shapes.DCheck"]
+        with mock.patch.object(build, "LIMIT", 0.0):
+            self.assertEqual(self.checks_run(), CHECKS)
+            with mock.patch.dict(globals(), CHECKS=names):
+                self.assertEqual(self.checks_run({"shapes.DCheck": 1}), [names[0], *names[2:]])
+                self.assertEqual(self.checks_run(), [names[0], names[3]])
+                self.sources["shapes.CCheck"] = "1"
+                self.change("README.md", "changed")
+                self.assertEqual(self.checks_run(), [names[0], names[2]])
+                state = build.state_digest(TOOLS)
+                (build.OUT / "passed").write_text("".join(f"{line}\n" for line in [state, *names]))
+                self.assertEqual(self.checks_run(), names)
 
     def test_at_once(self) -> None:
         """As many checks run at once as have, each, as many physical cores as the last option on processors gives

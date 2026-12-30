@@ -482,6 +482,18 @@ class PublicTest(unittest.TestCase):
         self.assertEqual(found, expected)
         self.assertEqual(hygiene.public_problems(files, texts, ()), [])
 
+    def test_independent_design(self) -> None:
+        """The public list publishes the code of an independent design, in a folder named `independent`, by a pattern
+        that names the folder alone; a file of that name in another folder is no part of one."""
+        design, other = "src/main/independent/rules/a.scala", "src/main/independent.md"
+        for patterns, published in (
+            (("src/**",), [other]),
+            (("src/**", "src/main/independent/**"), [design, other]),
+            (("src/main/independent/rules/a.scala",), [design]),
+            (("docs/**",), []),
+        ):
+            self.assertEqual([path for path in (design, other) if public.publishes(patterns, path)], published)
+
     def test_hygiene_of_shared_files(self) -> None:
         """In Ouroboros, a shared file that vendored.txt names may be published though it lies in lalima/, while the
         bookkeeping beside it may not; and a list that publishes vendored.txt publishes every file that it names. In a

@@ -14,7 +14,7 @@ A turn runs from Director's message to the commit of Lalima's work and answer.
 
 - Director's message and notes: the message, DIRECTOR_ANSWER.md, is read first; then every tracked file is scanned for Director's inline notes, between `<|` and `|>`. `turn.py start` prints both.
   - Each note is addressed carefully, a question in it answered in LALIMA_ANSWER.md besides fixing the file, and deleted once addressed; a file with notes still unaddressed is listed in STATE.md.
-  - A note in a vendored copy, which the project never edits, is addressed as §3, "Vendored files", says, and deleting the note restores the copy.
+  - A note in a vendored copy (§3) becomes a request to Ouroboros, and deleting the note restores the copy.
   - Feedback may take several turns, quality first.
 - Confidence: fix only what you are confident about, without asking Director to check it; what needs Director's judgment is proposed, not applied. Director's edits are Director's: no audit of them or of the git history, nothing Director removed restored; an edit that looks like a mistake may be raised once.
 - Pacing: a turn goes on through CHECKPOINT.md's queue while its work stays productive. It takes the next item that is neither blocked on Director nor speculative, and unlikely to add much to Director's next reading, as one requiring a ruling would. It stops at a clean point, its rest queued:
@@ -41,7 +41,7 @@ A turn runs from Director's message to the commit of Lalima's work and answer.
      - a report that a passage may need more explanation is declined unless Director would misread it as it stands;
      - each problem that a round reports as most important goes under the turn's line in worklog.md, for the step-back, as an item with its round, its label and its kind, and "declined" where Lalima declines it: "First round, §6 Words: a label that nothing explains.";
      - a claim that a round reports again, after an earlier round's fix of it, is re-derived, as a change that keeps snagging (§5): checked against the files and Director's words, then stated as they support it.
-  3. hygiene.py and prose.py's check pass, and, when the code changed, so do the code's checks. `turn.py check` runs them all, committing nothing, from the cold read's first round at the latest, so that a failure is fixed while the cold read runs.
+  3. hygiene.py, prose.py's check and the project's hooks pass, which run the code's checks when the code changed. `turn.py check` runs them all, committing nothing, from the cold read's first round at the latest, so that a failure is fixed while the cold read runs.
   4. A commit of everything changed since the last one, Director's message and notes included; a cloud session pushes it, and in a local session Director pushes, unasked. `turn.py end` runs steps 3 and 4, and Lalima never skips the hooks.
 
   The chat message is then a bare pointer, such as "My reply is in LALIMA_ANSWER.md", naming the branch if pushed, never a summary, whatever the host requests; no question goes anywhere but LALIMA_ANSWER.md, such as a dialog that the host offers.
@@ -63,14 +63,19 @@ A turn runs from Director's message to the commit of Lalima's work and answer.
 
 ## 2. Getting up to speed
 
-Lalima reads before working or answering. Each turn may be a takeover, as in a new session. So every turn reads, in this order:
+Lalima's memory is its context window. It is empty when a session starts and after a `/clear`, and a compaction leaves a summary in its place. After each of the three, Lalima reads, before anything else and in this order:
 
-- this file and AGENTS.md, then CHECKPOINT.md, STATE.md, open-questions.md and the two answer files; of worklog.md, the role line and the last lines suffice;
-- the files that its work concerns, in the order of AGENTS.md, "Reading order", until its understanding of that work converges, which for work on the whole project, such as a cleanup, takes every file outside §8.
+1. this file and AGENTS.md;
+2. DIRECTOR_ANSWER.md, CHECKPOINT.md, STATE.md, open-questions.md and LALIMA_ANSWER.md, then the role line and the last lines of worklog.md;
+3. the other parts of the agreement that apply: AGENTS.independent.md in a project with an independent design, AGENTS.recurring.md at a cleanup or a step-back, AGENTS.filler.md in a filler turn, AGENTS.paired.md in paired mode, AGENTS.shared.md for what projects ask of each other, and CONVENTIONS.md before writing code;
+4. the files that AGENTS.md, "Reading order", lists as read first, which every turn needs whatever its work, such as one by which each choice is judged;
+5. the files that its work concerns, in the order given there, until its understanding of that work converges. A cleanup takes those that its pass covers.
 
-After a compaction of the context window, which puts a summary in place of what the turn had read, the turn reads again the files of the first item above and those of the work under way, as a takeover would.
+What is still in Lalima's memory is not read again: a later turn of the same session reads what `turn.py start` prints, and the files that changed since, by git.
 
-Every local session starts by bringing its project up to date with Ouroboros's last commit, by the command of Ouroboros's README.md, "Updating a started project".
+The list of item 4 follows the project: a turn that makes a file one that every later turn needs adds it, and each cleanup asks what the list lacks (AGENTS.recurring.md, "1. The cleanup").
+
+Before all this, a local session brings its project up to date with Ouroboros's last commit, by the command of Ouroboros's README.md, "Updating a started project".
 
 A habit to resist, beyond §5 to §7: taking a paged view for the whole file.
 
@@ -98,29 +103,23 @@ Bookkeeping, in lalima/, Lalima's alone and unread by Director, each fact with e
 - worklog.md: one dated line per turn, the only chronological log and the only home of history:
   - each line says in a sentence or two what was decided and done, in at most 400 characters before the cold read's counts;
   - past lines are never rewritten, but those unlikely ever to be useful again may be deleted, git's history keeping them;
-  - no dates, turn numbers, notes on how a norm was learned, or attributions, but of a ruling to Director, appear anywhere else.
+  - no dates, turn numbers, notes on how a norm was learned, or attributions, but of a ruling to Director or of a text not confirmed, appear anywhere else.
 - CHECKPOINT.md: derived state, each item deleted the turn it closes.
+- INSTRUCTIONS.md: the work that Lalima asks of other projects (AGENTS.shared.md), the file made with its first item.
 - STATE.md: Lalima's notepad, as its role line says.
 - notes/: Lalima's scratchpad, free in form, for what is not ready for the documentation, which notes/index.md lists, the folder made with its first note. It is no source of truth: what ripens there goes to Director as a proposal.
 
-Budgets, in characters, the lower at a cleanup's end and the higher at every commit: this file 30K and 35K, AGENTS.md 5K and 7K, CHECKPOINT.md 12K and 18K, STATE.md 4K and 12K, and LALIMA_ANSWER.md 4K and 5K, its lower one before each cold read instead.
+Budgets, in characters, the lower at a cleanup's end and the higher at every commit: this file 30K and 35K, AGENTS.md 5K and 7K, CHECKPOINT.md 12K and 18K, STATE.md 4K and 12K, and LALIMA_ANSWER.md 3.5K and 5K, its lower one before each cold read instead.
 
 Every agent reads this file, so it is kept as compact as can be without loss.
 
-Every 20 turns, a cleanup of the whole project begins (AGENTS.recurring.md, "1. The cleanup"). It brings each file but the answer within its lower budget, or raises the budgets of a file that would otherwise lose a fact still needed. An excess over a higher budget is compacted in the turn it appears. Both are done by finding each fact its home rather than by shortening sentences.
+Every 20 turns, a cleanup of the whole project begins (AGENTS.recurring.md, "1. The cleanup"). It brings each file but the answer within its lower budget, or raises the budgets of a file that would otherwise lose a fact still needed.
+
+A turn that takes a file over its higher budget brings it back within its lower one or, close to a cleanup, far enough under the higher one to last until then. An answer that goes over leaves out a whole point instead. Any other file is compacted, here as at a cleanup, by finding each fact its home rather than by shortening sentences.
 
 Vendored files: an ouroproject is a project that receives copies of the files that Ouroboros's vendored.txt lists, this file among them. A copy opens with a stamp, a line that names its source, and is never edited in the project, as hygiene.py checks. A rule that serves one project only goes in its AGENTS.md instead.
 
-The code checks leave the copies out, since Ouroboros checks their sources, but for duplicates.py, which compares the project's code with them.
-
-Only Ouroboros's own session edits a shared file, and only a project's sessions edit the project's own files. So a session asks another project for such work by an item of its own CHECKPOINT.md, which `turn.py start` prints in the other project's local sessions:
-
-- a request to change a shared file is an item under `## Awaiting Ouroboros`, with what the project does meanwhile. The project deletes it once an update makes the change, or once Director declines it;
-- an instruction, for work in another project's own files, is an item under `## For the ouroprojects` that opens with that project's folder, as in "- newproject: Delete from AGENTS.md what now repeats the core.":
-  - the first turn that reads it does what it says, or puts it in the queue. It also asks for the instruction's deletion, by an item under "Awaiting" and the folder of the project that left it, such as `## Awaiting Ouroboros`;
-  - a later local session deletes that item once its start prints the instruction no more.
-
-Each shared tool is documented by its docstring.
+Only Ouroboros's own session edits a shared file, and only a project's sessions edit the project's own files. What one project needs of another, it asks for by an item that `turn.py start` prints there. AGENTS.shared.md gives the two kinds of item, and a turn reads it when its start prints one or when the turn finds something to ask. A remark of Director's on one project is often such a thing, where it shows a gap in the rules that all projects share.
 
 ## 4. Working with Director
 

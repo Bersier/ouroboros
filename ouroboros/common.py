@@ -48,6 +48,9 @@ COLD_READ = agent_file("COLD_READ.md")
 CLEANUP_READ = agent_file("CLEANUP_READ.md")
 """The shared file of the briefs of a cleanup's second pass, a section of which is each focus's own."""
 
+MESSAGE = "DIRECTOR_ANSWER.md"
+"""Director's message to Lalima, at the repository's root, which no rule of writing reaches."""
+
 ANSWER = "LALIMA_ANSWER.md"
 """Lalima's answer, at the repository's root, which Director reads at each turn."""
 
@@ -55,7 +58,10 @@ GLOSSARY = "docs/glossary.md"
 """The project's glossary, whose terms are its headings of the deepest level."""
 
 CHECKPOINT = agent_file("CHECKPOINT.md")
-"""The bookkeeping file of derived state, which holds the countdowns and the items for and from Ouroboros."""
+"""The bookkeeping file of derived state, which holds the countdowns and the requests to Ouroboros."""
+
+INSTRUCTIONS = agent_file("INSTRUCTIONS.md")
+"""The bookkeeping file of the instructions that a project's session leaves for other projects."""
 
 WORKLOG = agent_file("worklog.md")
 """The bookkeeping file of one dated line per turn, which no rule of writing reaches, since it is history."""

@@ -8,6 +8,8 @@ project that receives it from Ouroboros.
                                                and src/test/scala, ouroboros.ConventionsCheck included,
                                                several at once, each one's output printed whole,
                                                but for those that passed before on the same files
+                                               and those left to a later run, below
+    py -3.15 -m ouroboros.build check --all    the same, none left to a later run
     py -3.15 -m ouroboros.build run MAIN ARGS  compile, then run the object MAIN with ARGS
     py -3.15 -m ouroboros.build fetch          download what the build needs and the machine lacks
 
@@ -47,8 +49,17 @@ commit repeats the checks that `turn.py check` ran (AGENTS.core.md §1). The fil
 those that git tracks or would track, but for the texts that the last steps of a turn rewrite,
 `UNREAD` below, which a project's own check may therefore not read. The Scala version, the
 options, the libraries and the JDK count too. The shared checks, those of the package `ouroboros`,
-read those texts and are always run. The passes are recorded in out/scala/passed, and once that
-file is deleted, every check is run again.
+read those texts and are always run.
+
+After a change of the files, `check` first runs each check that has no pass on record: a new one, one
+whose own file changed, and one that failed when it last ran. It then runs those that passed before
+the change, those that passed longest ago first, and starts no more of them once LIMIT seconds have
+passed since the run's start: it leaves them to later runs, as a line says. So a project whose checks
+take N times that limit runs each of them at about one run in N, as long as few have no pass, and one
+whose checks take less runs them all. A failure may thus go unseen for about N runs. A second run on
+the same files starts none of those left, so that a commit repeats nothing of `turn.py check`. The
+passes are recorded in out/scala/passed, and once that file is deleted, as in a new clone, every check
+is run again.
 
 A program that `check` or `run` starts finds, in the environment variable BUILD_PYTHON, the Python
 that runs this file, with which it can run a project's Python tools, as ouroboros.Sync does.
@@ -59,6 +70,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import math
 import os
 import pathlib
 import platform
@@ -66,11 +78,12 @@ import re
 import subprocess
 import sys
 import tarfile
+import time
 import typing
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -463,17 +476,18 @@ def build(tools: Toolchain) -> str:
     return classpath(OUT / "main", OUT / "test", *tools.library, *tools.libraries)
 
 
-def check_objects() -> list[str]:
-    """The fully qualified names of the top-level *Check objects, read from both source sets:
-    the shared checks, such as ouroboros.ConventionsCheck, are in src/main/scala, and the
-    project's checks of its own code in src/test/scala."""
-    names: list[str] = []
+def check_objects() -> dict[str, str]:
+    """The top-level *Check objects of both source sets, each by its fully qualified name, with the
+    digest of the file that holds it: the shared checks, such as ouroboros.ConventionsCheck, are in
+    src/main/scala, and the project's checks of its own code in src/test/scala."""
+    found: dict[str, str] = {}
     for f in sources("main") + sources("test"):
         text = f.read_text()
         package = re.search(r"^package\s+([\w.]+)", text, re.M)
         prefix = package.group(1) + "." if package else ""
-        names += [prefix + name for name in re.findall(r"^object\s+(\w+Check)\b", text, re.M)]
-    return names
+        names = re.findall(r"^object\s+(\w+Check)\b", text, re.M)
+        found |= dict.fromkeys((prefix + name for name in names), hashlib.sha256(text.encode()).hexdigest())
+    return found
 
 
 UTF8 = ("-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8")
@@ -488,12 +502,31 @@ def environment() -> dict[str, str]:
     return {**common.without_git_locations(os.environ), "BUILD_PYTHON": sys.executable}
 
 
-def failed_checks(java: Sequence[str], names: Sequence[str], env: Mapping[str, str], at_once: int) -> list[str]:
-    """The checks among `names` that fail, each run by the command `java` followed by its name, `at_once` of them at
-    once. Each one's output is printed whole, in the order of `names`, both of its streams in one."""
+LIMIT = 120.0
+"""The seconds after which `check` starts no more of the checks that passed before the files changed: a wait that a
+turn can afford at each commit. A run ends later than that by the time of the checks still running."""
 
-    def run(name: str) -> subprocess.CompletedProcess[str]:
-        """Runs the check `name` to its end, keeping its output."""
+
+@dataclass(frozen=True, slots=True)
+class Plan:
+    """The checks that a run of `check` starts, by their names, in order."""
+
+    needed: list[str]
+    """Those that run whatever the time: the shared ones, and those without a pass on record."""
+    aging: list[str]
+    """Those that passed on other files, the one that passed longest ago first, which start within a time limit."""
+
+
+def outcomes(java: Sequence[str], plan: Plan, env: Mapping[str, str], at_once: int, limit: float) -> dict[str, bool]:
+    """Whether each check that runs of the `plan` passes, by its name, each run by the command `java` followed by its
+    name, `at_once` of them at once. None of the aging ones starts once `limit` seconds have passed. Each one's output
+    is printed whole, in the plan's order, both of its streams in one."""
+    end = time.monotonic() + limit
+
+    def run(name: str) -> subprocess.CompletedProcess[str] | None:
+        """Runs the check `name` to its end, keeping its output; None where it is left to a later run."""
+        if name in aging and time.monotonic() >= end:
+            return None
         return subprocess.run(
             [*java, name],
             cwd=ROOT,
@@ -505,13 +538,14 @@ def failed_checks(java: Sequence[str], names: Sequence[str], env: Mapping[str, s
             errors="replace",
         )
 
-    failed: list[str] = []
+    aging, names = frozenset(plan.aging), [*plan.needed, *plan.aging]
+    passed: dict[str, bool] = {}
     with ThreadPoolExecutor(at_once) as pool:
         for name, done in zip(names, pool.map(run, names), strict=True):
-            print(done.stdout, end="", flush=True)
-            if done.returncode != 0:
-                failed.append(name)
-    return failed
+            if done is not None:
+                print(done.stdout, end="", flush=True)
+                passed[name] = done.returncode == 0
+    return passed
 
 
 UNREAD = (f"{common.AGENT_FOLDER}/", "proposals/", "DIRECTOR_ANSWER.md", common.ANSWER, "open-questions.md")
@@ -528,45 +562,92 @@ def state_digest(tools: Toolchain) -> str:
     return digest.hexdigest()
 
 
-def passed_before(digest: str) -> set[str]:
-    """The checks that out/scala/passed records as passed on the files and the toolchain of `digest`."""
-    record = OUT / "passed"
-    lines = record.read_text().splitlines() if record.is_file() else []
-    return set(lines[1:]) if lines[:1] == [digest] else set()
+@dataclass(frozen=True, slots=True)
+class Record:
+    """What out/scala/passed records of the runs of `check`."""
+
+    state: str
+    """The digest of the state that the last run checked; empty before the first run."""
+    passes: dict[str, str]
+    """The digest of the state on which each check of the project's own last passed, by the check's name, the one that
+    passed longest ago first. A check that failed since, or whose own file changed since, has none."""
+
+    @staticmethod
+    def read(checks: Mapping[str, str]) -> Record:
+        """The record as it stands, for the `checks`, each given with the digest of its own file."""
+        file = OUT / "passed"
+        state, *lines = file.read_text().splitlines() if file.is_file() else [""]
+        current = {f"{name} {source}": name for name, source in checks.items()}
+        passes = [line.partition(" ") for line in lines]
+        return Record(state, {current[key]: digest for digest, _, key in passes if key in current})
+
+    def plan(self, checks: Iterable[str], state: str) -> Plan:
+        """What a run on `state` starts of the `checks`: none of the project's own that passed on it."""
+        needed = [name for name in checks if name not in self.passes]
+        return Plan(needed, aging=[name for name, digest in self.passes.items() if digest != state])
+
+    def after(self, state: str, passed: Mapping[str, bool], is_changed: bool) -> Record:
+        """The record once a run on `state` found whether each check of `passed` passes. Where the files changed
+        meanwhile, as `is_changed` says, only the failures count, since a pass may be of a file as it became."""
+        if is_changed:
+            return Record(self.state, {name: digest for name, digest in self.passes.items() if passed.get(name, True)})
+        kept = {name: digest for name, digest in self.passes.items() if name not in passed}
+        new = {name: state for name, is_passed in passed.items() if is_passed and not is_shared(name)}
+        return Record(state, kept | new)
+
+    def write(self, checks: Mapping[str, str]) -> None:
+        """Writes the record, each of the `checks` given with the digest of its own file."""
+        lines = [self.state, *(f"{digest} {name} {checks[name]}" for name, digest in self.passes.items())]
+        common.write_through(OUT / "passed", "".join(f"{line}\n" for line in lines).encode())
 
 
-def check(tools: Toolchain, env: Mapping[str, str]) -> int:
-    """Builds the code, runs its checks but for those that passed before, and records those that pass, unless a file
-    changed meanwhile. Returns the exit status, 1 if a check fails."""
-    digest = state_digest(tools)
+def is_shared(name: str) -> bool:
+    """Whether the check `name` is one that Ouroboros shares, rather than one of the project's own code."""
+    return name.startswith("ouroboros.")
+
+
+def check(tools: Toolchain, env: Mapping[str, str], limit: float) -> int:
+    """Builds the code and runs its checks, but for those that passed before on the same files and those left to a
+    later run, once `limit` seconds have passed or where the last run was on the same files. An infinite `limit`
+    leaves none. Records what the run found, and returns the exit status, 1 if a check fails."""
+    state = state_digest(tools)
     cp = build(tools)
-    names = check_objects()
-    skipped = {name for name in passed_before(digest) & set(names) if not name.startswith("ouroboros.")}
-    wanted = [name for name in names if name not in skipped]
+    checks = check_objects()
+    record = Record.read(checks)
+    plan = record.plan(checks, state)
     at_once = checks_at_once(tools.check_options)
-    failed = failed_checks([tools.java, heap(at_once), *tools.check_options, *UTF8, "-cp", cp], wanted, env, at_once)
-    if skipped:
-        print(f"build.py: checks that passed before on the same files, not run again: {len(skipped)}")
+    java = [tools.java, heap(at_once), *tools.check_options, *UTF8, "-cp", cp]
+    is_repeated = record.state == state and limit < math.inf
+    passed = outcomes(java, plan, env, at_once, 0.0 if is_repeated else limit)
+    record.after(state, passed, is_changed=state_digest(tools) != state).write(checks)
+    left = len(plan.needed) + len(plan.aging) - len(passed)
+    report(len(checks) - len(passed) - left, left, [name for name, is_passed in passed.items() if not is_passed])
+    return 0 if all(passed.values()) else 1
+
+
+def report(repeated: int, left: int, failed: Sequence[str]) -> None:
+    """Prints how many checks did not run, those `repeated`, which passed before on the same files, and those `left`
+    to a later run, then the names of those that `failed`."""
+    if repeated:
+        print(f"build.py: checks that passed before on the same files, not run again: {repeated}")
+    if left:
+        print(f"build.py: checks left to later runs, which passed before the files changed: {left}")
     if failed:
         print("failed: " + ", ".join(failed))
-    if state_digest(tools) == digest:
-        passed = [name for name in names if name not in failed]
-        common.write_through(OUT / "passed", "".join(f"{line}\n" for line in [digest, *passed]).encode())
-    return 1 if failed else 0
 
 
 def main(argv: list[str]) -> int:
     """Runs the command that `argv` gives: a build, `fetch`, `check`, or `run`. Any other command, or `run` without
     its main class, prints the usage, the module's docstring, with the status 2, before anything is built."""
-    if argv not in ([], ["fetch"], ["check"]) and not (argv[:1] == ["run"] and len(argv) >= 2):
+    if argv not in ([], ["fetch"], ["check"], ["check", "--all"]) and not (argv[:1] == ["run"] and len(argv) >= 2):
         print(__doc__)
         return 2
     sbt = settings()
     if argv == ["fetch"]:
         return fetch(sbt)
     tools = toolchain(sbt)
-    if argv == ["check"]:
-        return check(tools, environment())
+    if argv[:1] == ["check"]:
+        return check(tools, environment(), math.inf if argv[1:] else LIMIT)
     cp = build(tools)
     if not argv:
         return 0

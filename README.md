@@ -14,7 +14,7 @@ Before Ouroboros, each project kept its own copy of these, and the copies drifte
 
 | What | Files | Group |
 | --- | --- | --- |
-| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; CLAUDISMS.md, the phrases that read as unnatural English to Director, and the names that misname a thing; COLD_READ.md, the brief of each round of the cold read; CLEANUP_READ.md, the briefs of a cleanup's second pass | core |
+| The shared part of the working agreement | AGENTS.core.md, the core; AGENTS.recurring.md, the cleanup and the step-back; AGENTS.filler.md, the turns that Lalima runs while Director is away; AGENTS.paired.md, paired mode, in which a second agent reviews each turn; AGENTS.independent.md, an independent design, Lalima's own version of the project's main design; AGENTS.shared.md, what one project's session asks of another's; CLAUDISMS.md, the phrases that read as unnatural English to Director, and the names that misname a thing; COLD_READ.md, the brief of each round of the cold read; CLEANUP_READ.md, the briefs of the agents that read for a cleanup | core |
 | The code conventions | CONVENTIONS.md | core |
 | The settings of git and of editors | .gitignore; .gitattributes, by which git stores every text file with LF line endings; .editorconfig, by which an editor writes them so | core |
 | The license of Ouroboros's files | LICENSE, which a project receives as ouroboros/LICENSE ("License" below) | core |
@@ -46,9 +46,9 @@ Two reasons rule out a project's session editing Ouroboros itself:
 - two sessions working in Ouroboros's folder at once could each commit the other's unfinished edits, since turn.py commits everything changed;
 - a change to a shared file changes every project, so it is weighed by the session that knows them all.
 
-In the other direction, a change in Ouroboros may call for work in a project's own files, which only the project's sessions do. Ouroboros's session then leaves the project's Lalima an instruction, in Ouroboros's CHECKPOINT.md under "For the ouroprojects".
+In the other direction, a change in Ouroboros may call for work in a project's own files, which only the project's sessions do. Ouroboros's session then leaves the project's Lalima an instruction, in Ouroboros's INSTRUCTIONS.md.
 
-The project's `turn.py start` prints the instruction, and the project asks for its deletion under "Awaiting Ouroboros" once its Lalima has done the work or queued it (AGENTS.core.md §3).
+The project's `turn.py start` prints the instruction, and the project asks for its deletion under "Awaiting Ouroboros" once its Lalima has done the work or queued it (AGENTS.shared.md).
 
 The name comes from the snake that eats its own tail: Ouroboros follows the norms it holds. Its shared files are both the sources of every copy and the rules it is built by: its own commits pass the same hygiene.py, conventions scanner and hooks as every project's.
 
@@ -65,7 +65,7 @@ A command of `ouroboros.Sync` names a project by the name of its folder in the f
 build.py builds the Scala code offline, with the Scala version and the compiler options of build.sbt, and the libraries of build.sbt and checks.sbt. Its commands include:
 
 - `fetch`, which downloads what the build needs and the machine lacks;
-- `check`, which compiles the code and runs every check of it: the shared ones, in src/main/scala, such as the conventions' scanner, and those of Ouroboros's own code, in src/test/scala, such as `ouroboros.SyncCheck`. In a project, it leaves out a check of the project's own code that passed before on the same files;
+- `check`, which compiles the code and runs its checks: the shared ones, in src/main/scala, such as the conventions' scanner, and those of Ouroboros's own code, in src/test/scala, such as `ouroboros.SyncCheck`. In a project, it leaves out a check of the project's own code that passed before on the same files, and after two minutes it leaves some to later runs, as its docstring says;
 - `run`, which runs a program of the code, such as `ouroboros.Sync` in the sections below.
 
 The tests of Ouroboros's Python tools, in tests/, run with Python's unittest. These commands check the Scala code, then the Python tools:

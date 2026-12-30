@@ -12,7 +12,8 @@ FOLDER is the repository's root, the current folder by default. The listing has 
 - an entry of the glossary, docs/glossary.md, that the rule on glossaries may exclude (AGENTS.core.md §6, "Words"): one
   of a single word in lower case, most often a common word, or one whose term fewer than three other files have. The
   project's proposals are left out, since each defines the terms that it coins, and so is the bookkeeping, which
-  Director does not read;
+  Director does not read. The line gives a hash, and an entry judged acceptable is recorded with it in JUDGED.md, as
+  "- unused.py 0123456789ab: Director looks it up", which leaves it out from then on;
 - a proposal that no file names but the index of proposals/ and other proposals;
 - a file of references/ that no file names but its index.
 
@@ -101,18 +102,24 @@ def uses(term: str, texts: Iterable[str]) -> int:
     return sum(1 for text in texts if opening in text.lower() and pattern.search(text))
 
 
-def doubtful_entries(texts: Mapping[str, str]) -> list[str]:
+TOOL = "unused.py"
+"""The name under which JUDGED.md lists the entries of the glossary judged acceptable."""
+
+
+def doubtful_entries(texts: Mapping[str, str]) -> dict[str, str]:
     """The entries of the glossary among `texts`, a project's texts by their paths, that the rule on glossaries may
-    exclude, as the module's docstring says."""
+    exclude, as the module's docstring says: what is said of each, by its hash, which its term alone decides."""
     aside = {path for path in texts if pathlib.PurePosixPath(path).name in prose.SKIPPED}
     aside |= {common.GLOSSARY, *(path for path in texts if path.startswith("proposals/"))}
     others = [text for path, text in texts.items() if path not in aside]
-    found: list[str] = []
+    found: dict[str, str] = {}
     for term in entries(texts.get(common.GLOSSARY, "")):
+        key = common.digest(term)
         if ONE_WORD.fullmatch(term):
-            found.append(f'{common.GLOSSARY}: the term "{term}", a single word')
+            found[key] = f'{common.GLOSSARY} [{key}]: the term "{term}", a single word'
         elif (count := uses(term, others)) < FEWEST_FILES:
-            found.append(f'{common.GLOSSARY}: the term "{term}", in fewer than {FEWEST_FILES} other files: {count}')
+            few = f"in fewer than {FEWEST_FILES} other files: {count}"
+            found[key] = f'{common.GLOSSARY} [{key}]: the term "{term}", {few}'
     return found
 
 
@@ -137,7 +144,10 @@ def unnamed_files(texts: Mapping[str, str]) -> list[str]:
 def unused(root: pathlib.Path) -> list[str]:
     """What nothing in the repository at `root` uses any more, as the module's docstring says."""
     texts = hygiene.texts_in(root, common.listed_files(root))
-    return [*dead_judgments(root, current_hashes(root)), *doubtful_entries(texts), *unnamed_files(texts)]
+    doubtful = doubtful_entries(texts)
+    hashes = current_hashes(root) | {TOOL: frozenset(doubtful)}
+    entries_left = [line for key, line in doubtful.items() if key not in common.judged(root, TOOL)]
+    return [*dead_judgments(root, hashes), *entries_left, *unnamed_files(texts)]
 
 
 def main(argv: Sequence[str]) -> int:
