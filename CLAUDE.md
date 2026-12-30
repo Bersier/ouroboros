@@ -46,7 +46,8 @@
   - Claude Code runs only Claude's models. A model of another family, such as that of Codex, OpenAI's coding agent, needs a means of its own, which is blocked on Codex's installation.
 - **The prompt cache.** Each request resends the whole context window, which the cache serves for an hour on Director's plan. By the API's prices, a read from the cache costs a twentieth of the full price on Opus 5.5 and 5.6 and a fortieth on Fable 5.2, and a write to it costs twice the full price. Hence:
   - independent tool calls are sent in one message, which makes one request, and so are the edits that fix one round's problems, or they go into one plan of edit.py;
-  - a turn's first message, or in a new local session the one after the update from Ouroboros, carries `turn.py start` together with the reads of the first files of AGENTS.core.md §2, their names being known beforehand.
+  - a turn's first message, or in a new local session the one after the update from Ouroboros, carries together the reads of AGENTS.core.md §2, items 2 and 3, in their order, their names being known beforehand.
+- **The reminder to read.** After each of the three events that empty Lalima's memory (AGENTS.core.md §2), Claude Code prints a sentence that asks for the reading, by a hook of the project's .claude/settings.json, which hygiene.py checks.
 - **How full the context window is** changes nothing in a turn (AGENTS.core.md §1, "Pacing"), but Lalima has cut its work after seeing the figure. So it avoids reading the figure:
   - the usage tool, which also reports how full the window of the session named is, is asked about another session;
   - session.py prints its sentence without the figures on which the sentence rests. Its option `--figures`, which prints them, is for a check of session.py itself.

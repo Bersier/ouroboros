@@ -7,7 +7,8 @@
 With --frozen, it lists instead each file of frozen code, a record of code, with its number of lines, and their
 total, for a cleanup to report to Director (AGENTS.recurring.md, "1. The cleanup"). With --reading, it lists each
 Markdown file that AGENTS.md names under another heading than "Reading order", and that this section does not name:
-the file may hold a rule that every turn needs, and then belongs among the files read first (AGENTS.core.md §2).
+the file may hold a rule that every turn needs, and then belongs among the files read first (AGENTS.core.md §2). It
+then lists each file that this section places before one that it cites, and perhaps takes for granted.
 
 FOLDER is the repository's root, the current folder by default. The files checked are those that git tracks, and
 those that it would track, the ignored ones left out. Each problem is printed with its file, and the run fails if
@@ -43,6 +44,8 @@ there is any. The rules:
   and a name after a possessive, such as "Newproject's AGENTS.md" or "its AGENTS.md", aside;
 - docs/index.md, proposals/index.md and references/index.md name every file of their folder, and every file they
   name exists;
+- where the project receives CLAUDE.md, a hook of .claude/settings.json has Claude Code ask for the reading of
+  AGENTS.core.md §2 at each event that empties Lalima's memory: a session's start, `/clear`, and a compaction;
 - in the private repository of a public ouroproject (public.py):
   - the public list publishes no private file, such as Lalima's bookkeeping, and in Ouroboros, a list that publishes
     vendored.txt publishes every shared file;
@@ -57,6 +60,8 @@ from __future__ import annotations
 import ast
 import enum
 import hashlib
+import itertools
+import json
 import pathlib
 import posixpath
 import re
@@ -555,6 +560,36 @@ def exists_for_index(root: pathlib.Path, folder: str, files: Sequence[str], name
     return by_name or (root / folder / name).exists() or (root / name).exists()
 
 
+CLAUDE_SETTINGS = ".claude/settings.json"
+"""The settings of Claude Code that a project shares, which hold its hooks."""
+
+EMPTYING = frozenset({"startup", "clear", "compact"})
+"""The events that empty Lalima's memory, as a matcher of Claude Code's hook `SessionStart` names them."""
+
+NO_REMINDER = (
+    f"no hook `SessionStart` for {', '.join(sorted(EMPTYING))} that names {common.CORE}, whose §2 is then to be read: "
+    "copy it from Ouroboros's templates/claude/"
+)
+"""The problem of a project that receives CLAUDE.md and whose settings lack the reminder to read."""
+
+
+def reminder_problems(texts: Mapping[str, str]) -> list[Problem]:
+    """The rule that a project which receives CLAUDE.md has Claude Code ask for the reading of AGENTS.core.md §2 at
+    each event of EMPTYING: hooks `SessionStart` of its shared settings, whose commands name the core, cover them
+    all, whatever else the settings hold."""
+    if "CLAUDE.md" not in shared_paths(texts):
+        return []
+    try:
+        settings = json.loads(texts.get(CLAUDE_SETTINGS, "{}"))
+    except json.JSONDecodeError as error:
+        return [Problem(CLAUDE_SETTINGS, f"no valid JSON: {error}")]
+    covered: set[str] = set()
+    for group in settings.get("hooks", {}).get("SessionStart", []):
+        if any(common.CORE in hook.get("command", "") for hook in group.get("hooks", [])):
+            covered |= set(group.get("matcher", "|".join(EMPTYING)).split("|"))
+    return [] if covered >= EMPTYING else [Problem(CLAUDE_SETTINGS, NO_REMINDER)]
+
+
 def texts_in(root: pathlib.Path, files: Iterable[str]) -> dict[str, str]:
     """The texts of `files`, paths relative to the repository's root `root`, those that are not UTF-8 text left
     out."""
@@ -581,6 +616,7 @@ def problems_in(root: pathlib.Path, notes: bool) -> list[Problem]:
         + reference_problems(texts)
         + answer_link_problems(files, texts)
         + index_problems(root, files, texts)
+        + reminder_problems(texts)
         + public_problems(files, texts, common.public_patterns(root), common.private_words(root))
     )
 
@@ -655,15 +691,48 @@ READ_AT_EVERY_START = frozenset({"AGENTS.md", "CLAUDE.md", "DIRECTOR_ANSWER.md",
 """The files at a repository's root that AGENTS.core.md §2 has every turn read, or that an agent's program loads."""
 
 
+def reading_order(texts: Mapping[str, str]) -> str:
+    """The section "Reading order" of the AGENTS.md among `texts`, empty if there is none."""
+    order = re.search(r"^## Reading order\n(.*?)(?=^## |\Z)", texts.get("AGENTS.md", ""), re.MULTILINE | re.DOTALL)
+    return order.group(1) if order else ""
+
+
+def misordered_reading(texts: Mapping[str, str]) -> list[str]:
+    """A sentence for each two Markdown files among `texts` of which the section "Reading order" of AGENTS.md names
+    first one that cites the other, where the other does not cite it back. A file is named by its path, or by its name
+    where no other file has it. The agent's own files are left out, and so is an index, which cites its whole folder."""
+    names = [pathlib.PurePosixPath(path).name for path in texts]
+
+    def place(path: str, text: str) -> int | None:
+        """Where `text` first names the file at `path`; None if it does not."""
+        name = pathlib.PurePosixPath(path).name
+        forms = [path, name] if names.count(name) == 1 else [path]
+        found = re.search(rf"(?<![\w/.-])(?:{'|'.join(re.escape(form) for form in forms)})(?![\w-])", text)
+        return found.start() if found else None
+
+    order = reading_order(texts)
+    places = {
+        path: at
+        for path in texts
+        if path.endswith(".md")
+        and not path.startswith(f"{common.AGENT_FOLDER}/")
+        and pathlib.PurePosixPath(path).name != "index.md"
+        and (at := place(path, order)) is not None
+    }
+    return [
+        f"{first} cites {second}, which is read after it"
+        for first, second in itertools.combinations(sorted(places, key=lambda path: places[path]), 2)
+        if place(second, texts[first]) is not None and place(first, texts[second]) is None
+    ]
+
+
 def unlisted_reading(texts: Mapping[str, str]) -> list[str]:
     """The Markdown files among `texts` that AGENTS.md names by their paths outside its section "Reading order", and
     that this section names neither by their paths nor by their names. A folder that it names does not count for its
     files, since the files of a folder are read as the work needs them. The agent's own files, and those that every
     turn reads, are left out."""
-    agents = texts.get("AGENTS.md", "")
-    order = re.search(r"^## Reading order\n(.*?)(?=^## |\Z)", agents, re.MULTILINE | re.DOTALL)
-    listed = order.group(1) if order else ""
-    others = agents.replace(listed, "")
+    listed = reading_order(texts)
+    others = texts.get("AGENTS.md", "").replace(listed, "")
     return [
         path
         for path in texts
@@ -676,12 +745,14 @@ def unlisted_reading(texts: Mapping[str, str]) -> list[str]:
 
 
 def reading_listing(root: pathlib.Path) -> int:
-    """Prints what unlisted_reading finds in the repository at `root`, for a cleanup to judge. A listing, it never
-    fails."""
-    found = unlisted_reading(texts_in(root, common.listed_files(root)))
-    for path in found:
-        print(f"Reading: {path}")
-    print(f'Reading: {len(found)} files that AGENTS.md names elsewhere, and its "Reading order" does not')
+    """Prints what unlisted_reading, then misordered_reading, find in the repository at `root`, for a cleanup to
+    judge. A listing, it never fails."""
+    texts = texts_in(root, common.listed_files(root))
+    unlisted, misordered = unlisted_reading(texts), misordered_reading(texts)
+    for finding in [*unlisted, *misordered]:
+        print(f"Reading: {finding}")
+    print(f'Reading: {len(unlisted)} files that AGENTS.md names elsewhere, and its "Reading order" does not')
+    print(f"Reading: {len(misordered)} files placed before one that they cite")
     return 0
 
 

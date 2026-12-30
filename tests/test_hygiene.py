@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import pathlib
 import unittest
 from collections.abc import Mapping
@@ -308,9 +309,67 @@ class HygieneTest(unittest.TestCase):
         texts = {**dict.fromkeys(paths, "# A file\n"), "AGENTS.md": rules}
         with repository(texts) as root, contextlib.redirect_stdout(printed):
             self.assertEqual(hygiene.main(["--reading", str(root)]), 0)
-        self.assertEqual(printed.getvalue().splitlines()[:-1], ["Reading: docs/method.md", "Reading: docs/runs.md"])
-        self.assertIn("2 files", printed.getvalue().splitlines()[-1])
+        lines = printed.getvalue().splitlines()
+        self.assertEqual(lines[:2], ["Reading: docs/method.md", "Reading: docs/runs.md"])
+        self.assertEqual([line.split()[1] for line in lines[2:]], ["2", "0"])
         self.assertEqual(hygiene.unlisted_reading({}), [])
+
+    def test_misordered_reading(self) -> None:
+        """The listing gives each file that "Reading order" names before one that it cites, by its path or by a name
+        that no other file has. Left out are two files that cite each other, a file that cites an earlier one, an
+        index, the agent's own files, a longer name that ends or opens with a file's, a name that two files have, and
+        a file that the section does not name."""
+        order = (
+            "lalima/OWN.md, docs/index.md, docs/method.md, principles.md, docs/first.md, docs/second.md, "
+            "docs/late.md, one/guide.md, two/guide.md"
+        )
+        texts = {
+            "AGENTS.md": f"# Rules\n\n## Reading order\n\n{order}.\n\n## Code\n\ndocs/other.md\n",
+            "lalima/OWN.md": "See docs/late.md.\n",
+            "docs/index.md": "docs/method.md, docs/late.md\n",
+            "docs/method.md": "By principles.md and docs/other.md; not by unlate.md, late.md-like or guide.md.\n",
+            "docs/principles.md": "Nothing.\n",
+            "docs/first.md": "See docs/second.md.\n",
+            "docs/second.md": "See docs/first.md, then docs/late.md.\n",
+            "docs/late.md": "See docs/method.md.\n",
+            "one/guide.md": "",
+            "two/guide.md": "",
+            "docs/other.md": "",
+        }
+        expected = [
+            "docs/method.md cites docs/principles.md, which is read after it",
+            "docs/second.md cites docs/late.md, which is read after it",
+        ]
+        self.assertEqual(hygiene.misordered_reading(texts), expected)
+        self.assertEqual(hygiene.misordered_reading({}), [])
+
+    def test_reminder(self) -> None:
+        """A project that receives CLAUDE.md has hooks, in Claude Code's shared settings, that name AGENTS.core.md at
+        a session's start, after `/clear` and after a compaction, one hook for all or several, beside any other
+        settings. A project without the copy needs none. Ouroboros's template passes, and so do its own settings."""
+
+        def settings(*matchers: str | None, command: str = "echo 'Read lalima/AGENTS.core.md.'") -> str:
+            """Settings with a hook `SessionStart` that runs `command` for each of `matchers`, None for every event."""
+            groups = [
+                {"hooks": [{"type": "command", "command": command}]} | ({"matcher": matcher} if matcher else {})
+                for matcher in matchers
+            ]
+            return json.dumps({"other": True, "hooks": {"SessionStart": groups}})
+
+        def reminded(text: str | None) -> list[str]:
+            """The problems of a project that receives CLAUDE.md and whose settings are `text`, None for no file."""
+            copy = {"CLAUDE.md": stamped("CLAUDE.md", "a shared file\n", DIGEST_OF_SAMPLE)}
+            return [problem.message for problem in hygiene.reminder_problems(copy | ({path: text} if text else {}))]
+
+        path = hygiene.CLAUDE_SETTINGS
+        root = pathlib.Path(__file__).parent.parent
+        whole = [settings("startup|clear|compact"), settings("startup|resume", "clear", "compact"), settings(None)]
+        for text in [*whole, (root / path).read_text(), (root / "templates" / "claude" / path).read_text()]:
+            self.assertEqual(reminded(text), [])
+        for text in (None, "{}", settings("startup|clear"), settings("startup|clear|compact", command="echo 'Hello'")):
+            self.assertEqual(reminded(text), [hygiene.NO_REMINDER])
+        self.assertIn("json", said(reminded("<<<<<<< {}")))
+        self.assertEqual(hygiene.reminder_problems({"CLAUDE.md": "# Its own\n"}), [])
 
     def test_use(self) -> None:
         """A record of code may be imported by a test or by another record, however the import names it; an import of

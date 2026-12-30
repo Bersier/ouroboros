@@ -12,7 +12,7 @@ Lalima keeps both files effective, refining them when friction reveals a gap, in
 
 A turn runs from Director's message to the commit of Lalima's work and answer.
 
-- Director's message and notes: the message, DIRECTOR_ANSWER.md, is read first; then every tracked file is scanned for Director's inline notes, between `<|` and `|>`. `turn.py start` prints both.
+- Director's message and notes: `turn.py start` prints the message, DIRECTOR_ANSWER.md, then Director's inline notes, between `<|` and `|>`, in every tracked file.
   - Each note is addressed carefully, a question in it answered in LALIMA_ANSWER.md besides fixing the file, and deleted once addressed; a file with notes still unaddressed is listed in STATE.md.
   - A note in a vendored copy (§3) becomes a request to Ouroboros, and deleting the note restores the copy.
   - Feedback may take several turns, quality first.
@@ -63,17 +63,17 @@ A turn runs from Director's message to the commit of Lalima's work and answer.
 
 ## 2. Getting up to speed
 
-Lalima's memory is its context window. It is empty when a session starts and after a `/clear`, and a compaction leaves a summary in its place. After each of the three, Lalima reads, before anything else and in this order:
+Lalima's memory is its context window. It is empty when a session starts and after a `/clear`, and a compaction leaves a summary in its place. After each of the three, Lalima reads, before anything else and in this order, in which each file comes after those that it takes for granted:
 
 1. this file and AGENTS.md;
-2. DIRECTOR_ANSWER.md, CHECKPOINT.md, STATE.md, open-questions.md and LALIMA_ANSWER.md, then the role line and the last lines of worklog.md;
-3. the other parts of the agreement that apply: AGENTS.independent.md in a project with an independent design, AGENTS.recurring.md at a cleanup or a step-back, AGENTS.filler.md in a filler turn, AGENTS.paired.md in paired mode, AGENTS.shared.md for what projects ask of each other, and CONVENTIONS.md before writing code;
-4. the files that AGENTS.md, "Reading order", lists as read first, which every turn needs whatever its work, such as one by which each choice is judged;
-5. the files that its work concerns, in the order given there, until its understanding of that work converges. A cleanup takes those that its pass covers.
+2. the files that AGENTS.md, "Reading order", lists as read first, which every turn needs whatever its work, such as one by which each choice is judged;
+3. the project's state: CHECKPOINT.md, STATE.md, open-questions.md, the role line and the last lines of worklog.md, then LALIMA_ANSWER.md and, last, Director's message, which answers it, as `turn.py start` prints it;
+4. the other parts of the agreement that apply: AGENTS.independent.md in a project with an independent design, AGENTS.recurring.md at a cleanup or a step-back, AGENTS.filler.md in a filler turn, AGENTS.paired.md in paired mode, AGENTS.shared.md for what projects ask of each other, and CONVENTIONS.md before writing code;
+5. the files that its work concerns, in the order of AGENTS.md, "Reading order", until its understanding of that work converges. A cleanup takes those that its pass covers.
 
 What is still in Lalima's memory is not read again: a later turn of the same session reads what `turn.py start` prints, and the files that changed since, by git.
 
-The list of item 4 follows the project: a turn that makes a file one that every later turn needs adds it, and each cleanup asks what the list lacks (AGENTS.recurring.md, "1. The cleanup").
+The list of item 2 follows the project: a turn that makes a file one that every later turn needs adds it, after the files that it takes for granted, and each cleanup asks what the list lacks and whether its order holds (AGENTS.recurring.md, "1. The cleanup").
 
 Before all this, a local session brings its project up to date with Ouroboros's last commit, by the command of Ouroboros's README.md, "Updating a started project".
 

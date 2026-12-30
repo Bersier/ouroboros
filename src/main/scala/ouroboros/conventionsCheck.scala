@@ -13,8 +13,9 @@ import java.nio.file.{Files, Path}
   *   - a file name with a lower-case initial;
   *   - no value, field or method whose name starts with a capital;
   *   - a docstring's opening and closing marks on lines of their own;
-  *   - a docstring before every definition whose body spans more than three lines, no body of more than [[hardCap]]
-  *     logical lines ([[logicalLines]]), and no line longer than [[longestLine]] characters;
+  *   - a docstring before every definition whose body spans more than three lines, a `val` local to a body aside
+  *     ([[definitionViolations]]), no body of more than [[hardCap]] logical lines ([[logicalLines]]), and no line
+  *     longer than [[longestLine]] characters;
   *   - a docstring that documents each parameter of a class or a trait, its type parameters included, but those
   *     marked `override` and those forwarded as they are to what it extends ([[parameterViolations]]);
   *   - no tuple in a signature, but one of type parameters alone ([[tupleViolations]]);
@@ -385,9 +386,15 @@ object ConventionsCheck:
   private final case class Declared(text: String, alias: Boolean)
 
   /**
-    * The start of a trimmed line that declares a `val` or a `var`, after its modifiers.
+    * The annotations that may open the line of a definition, as a regular expression.
     */
-  private val valueStart = """^((private|protected|final|override|lazy|implicit)(\[\w+\])?\s+)*(val|var)\s""".r
+  private val annotations = """(@[\w.]+(\([^()]*\))?\s+)*"""
+
+  /**
+    * The start of a trimmed line that declares a `val` or a `var`, after its annotations and its modifiers.
+    */
+  private val valueStart =
+    raw"""^$annotations((private|protected|final|override|lazy|implicit)(\[\w+\])?\s+)*(val|var)\s""".r
 
   /**
     * The start of a trimmed line that declares a type, after its modifiers.
@@ -511,7 +518,7 @@ object ConventionsCheck:
       */
     def declared(line: Int): Option[Declared] =
       val trimmed = code(line).trim
-      def field = owner(code, line).exists(header => bodyStart.findFirstIn(code(header).trim).nonEmpty)
+      def field = owner(code, line).exists(opensBody(code, _))
       if signedStart.findFirstIn(trimmed).nonEmpty then
         Some(Declared(signatureFrom(code, line).text, alias = false))
       else if valueStart.findFirstIn(trimmed).nonEmpty && field then
@@ -559,9 +566,9 @@ object ConventionsCheck:
       .map(index => Violation(file, index + 1, "a cast without a `//` comment on its line saying why it holds"))
 
   /**
-    * A definition of the code.
+    * A definition of the code, a `def` or a `val`.
     *
-    * @param line the index of the line of its `def`, from 0
+    * @param line the index of the line of its `def` or `val`, from 0
     * @param bodyLineCount the number of lines of its body after its signature, blank lines left out
     * @param overriding whether it is marked `override`, its description then being the docstring of the definition
     *                   it implements
@@ -621,38 +628,53 @@ object ConventionsCheck:
     */
   private val caseStart = """^case\s(?!(class|object)\s).*=>""".r
 
-  /**
-    * The start of a trimmed line that opens a definition: its modifiers, then `def`.
-    */
-  private val definitionStart =
-    """^((private|protected|final|override|inline|implicit|transparent)(\[\w+\])?\s+)*def\s""".r
 
   /**
-    * The `override` among the modifiers that open a trimmed line.
+    * The start of a trimmed line that opens a definition: its annotations and its modifiers, then `def`.
+    */
+  private val definitionStart =
+    raw"""^$annotations((private|protected|final|override|inline|implicit|transparent)(\[\w+\])?\s+)*def\s""".r
+
+  /**
+    * The `override` among the annotations and the modifiers that open a trimmed line.
     */
   private val overrideModifier =
-    """^((private|protected|final|inline|implicit|transparent)(\[\w+\])?\s+)*override\s""".r
+    raw"""^$annotations((private|protected|final|inline|implicit|transparent|lazy)(\[\w+\])?\s+)*override\s""".r
 
   /**
     * Where the definitions and the cases of pattern matches lie in the [[code]]'s lines, its comments and literals
     * blanked: the lines of each are those after its opening line, until one indented no deeper than that line.
     */
   private def layoutOf(code: Array[String]): Layout =
-    def indentation(line: Int): Int = code(line).takeWhile(_ == ' ').length
-    def deeper(opener: Int, from: Int): Set[Int] =
-      def inBlock(i: Int): Boolean =
-        i < code.length && (code(i).trim.isEmpty || indentation(i) > indentation(opener))
-      Iterator.from(from).takeWhile(inBlock).filter(i => code(i).trim.nonEmpty).toSet
-    def opening(start: scala.util.matching.Regex): List[Int] =
-      code.indices.toList.filter(i => start.findFirstIn(code(i).trim).nonEmpty)
-    val spans = opening(definitionStart).map: start =>
-      val signature = signatureFrom(code, start)
-      Span(start = start, signature = signature.text, bodyLines = deeper(start, signature.end + 1))
-    val cases = opening(caseStart).map(start => CaseSpan(
+    val spans = opening(code, definitionStart).map(spanFrom(code, _))
+    val cases = opening(code, caseStart).map(start => CaseSpan(
       start = start,
-      lines = deeper(start, start + 1) + start,
+      lines = deeper(code, start, start + 1) + start,
     ))
     Layout(definitions = spans, cases = cases, logical = logicalLines(code))
+
+  /**
+    * The indices of the [[code]]'s lines that, trimmed, open as [[start]] says.
+    */
+  private def opening(code: Array[String], start: scala.util.matching.Regex): List[Int] =
+    code.indices.toList.filter(i => start.findFirstIn(code(i).trim).nonEmpty)
+
+  /**
+    * Where the definition that starts on the line [[start]] of the [[code]] lies.
+    */
+  private def spanFrom(code: Array[String], start: Int): Span =
+    val signature = signatureFrom(code, start)
+    Span(start = start, signature = signature.text, bodyLines = deeper(code, start, signature.end + 1))
+
+  /**
+    * The indices of the [[code]]'s lines from the line [[from]] on, blank lines left out, until one indented no deeper
+    * than the line [[opener]].
+    */
+  private def deeper(code: Array[String], opener: Int, from: Int): Set[Int] =
+    def indentation(line: Int): Int = code(line).takeWhile(_ == ' ').length
+    def inBlock(i: Int): Boolean =
+      i < code.length && (code(i).trim.isEmpty || indentation(i) > indentation(opener))
+    Iterator.from(from).takeWhile(inBlock).filter(i => code(i).trim.nonEmpty).toSet
 
   /**
     * How many logical lines the [[lines]] of a body, opened by the line [[opener]], hold, leaving out those of the
@@ -666,10 +688,12 @@ object ConventionsCheck:
     lines.count(i => !inner.contains(i) && layout.logical.contains(i))
 
   /**
-    * The definitions in the [[code]]'s lines, its comments and literals blanked, where [[layout]] places them.
+    * The definitions in the [[code]]'s lines, its comments and literals blanked, that need a docstring where they are
+    * long: each `def`, and each `val` but one local to a body, which is read only where it stands.
     */
-  private def definitions(code: Array[String], layout: Layout): List[Definition] =
-    layout.definitions.map: span =>
+  private def definitions(code: Array[String]): List[Definition] =
+    val fields = opening(code, valueStart).filter(line => owner(code, line).forall(opensBody(code, _)))
+    (opening(code, definitionStart) ::: fields).map(spanFrom(code, _)).map: span =>
       Definition(
         line = span.start,
         bodyLineCount = span.bodyLines.size,
@@ -763,13 +787,13 @@ object ConventionsCheck:
 
   /**
     * The rules on definitions over the [[text]] of one [[file]]: a docstring before every definition whose body spans
-    * more than three lines, but one marked `override`; and no body, a definition's or a case's of a pattern match, of
-    * more than [[hardCap]] logical lines.
+    * more than three lines, but one marked `override` and a `val` local to a body; and no body, a definition's or a
+    * case's of a pattern match, of more than [[hardCap]] logical lines.
     */
   private def definitionViolations(file: File, text: String): List[Violation] =
     val original = text.split('\n')
     val code = String(codeOnly(text)).split("\n", -1)
-    val ofDefinitions = definitions(code, layoutOf(code)).flatMap: d =>
+    val ofDefinitions = definitions(code).flatMap: d =>
       val previous = original.take(d.line).reverseIterator.map(_.trim).find(l => l.nonEmpty && !l.startsWith("@"))
       val undocumented = d.bodyLineCount > 3 && !d.overriding && !previous.exists(_.endsWith("*/"))
       Option.when(undocumented)(Violation(file, d.line + 1, "a definition of more than three lines has no docstring"))
@@ -976,8 +1000,14 @@ object ConventionsCheck:
     val code = String(codeOnly(text)).split("\n", -1)
     code.indices.toList
       .filter(line => varStart.findFirstIn(code(line).trim).nonEmpty)
-      .filterNot(line => owner(code, line).exists(header => bodyStart.findFirstIn(code(header).trim).nonEmpty))
+      .filterNot(line => owner(code, line).exists(opensBody(code, _)))
       .map(line => Violation(file, line + 1, "a local var: make its loop a tail-recursive definition or a fold"))
+
+  /**
+    * Whether the line [[header]] of the [[code]] opens the body of a class, a trait, an object or an enum.
+    */
+  private def opensBody(code: Array[String], header: Int): Boolean =
+    bodyStart.findFirstIn(code(header).trim).nonEmpty
 
   /**
     * The rule that a line holds at most [[longestLine]] characters, over the [[text]] of one [[file]].

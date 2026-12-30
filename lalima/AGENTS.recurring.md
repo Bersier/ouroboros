@@ -13,7 +13,7 @@ A focus is one question, asked of everything that it covers:
 | Focus | Its question | What it covers |
 | --- | --- | --- |
 | Removal | What would be lost if this were gone? | each rule, file, tool, option, check, glossary term, proposal, queue item and judged finding, and the frozen code |
-| Gaps | What does the project need that is missing? | what the project's objective requires: a check for each rule, a treatment for each case, a document for each reader, a tool for what Lalima keeps doing by hand, and among the files read first (AGENTS.core.md §2), each one that every turn needs |
+| Gaps | What does the project need that is missing? | what the project's objective requires: a check for each rule, a treatment for each case, a document for each reader, a tool for what Lalima keeps doing by hand, and among the files read first (AGENTS.core.md §2), each one that every turn needs, after those that it takes for granted |
 | Soundness | Does each conclusion follow from what is stated for it? | each reason that a rule, a tool, a design or a recommendation in force rests on |
 | Consistency | Do any two statements contradict each other? | the rules, instructions, conventions, reasons, conclusions, objectives and priorities in force |
 | Place | Is this in its one right home? | the project's organization at every scale, by the principles of correct structure (AGENTS.core.md §5); the files' roles, the state files' role lines included; what is written twice; the turn numbers outside worklog.md |
@@ -34,7 +34,7 @@ Programs list where the work on a focus starts, never all of it. `turn.py cleanu
 | --- | --- | --- |
 | `unused.py`: what nothing in the project uses, and the glossary entries of one word or of a term that few files use | Removal | by the focus's question, and for a glossary entry by AGENTS.core.md §6, "Words" |
 | `hygiene.py --frozen`: the frozen code of CONVENTIONS.md, "All code", "Frozen code" | Removal | The cleanup's answer states its total number of lines, so that code exempt from the checks never goes unseen. |
-| `hygiene.py --reading`: the files that AGENTS.md names and its "Reading order" does not | Gaps | by whether a turn could go wrong without having read the file, whatever its work |
+| `hygiene.py --reading`: the files that AGENTS.md names and its "Reading order" does not, and each file that this section places before one that it cites | Gaps | by whether a turn could go wrong without having read the file, whatever its work; for the order, by whether the file is hard to understand without the one that it cites |
 | `duplicates.py --strict`: the code written twice | Place | by whether the two share logic that one definition could hold |
 | `conventions.py --long` and `ouroboros.ConventionsCheck --long`: the bodies over the soft cap, in Python and in Scala | Modularization | as CONVENTIONS.md, "All code", "Length", says |
 | `names.py`: the names that the code has gained since the last cleanup | Names | by the focus's question |

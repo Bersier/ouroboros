@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "echo 'Your memory of this project is empty, or a summary has just replaced it. Before anything else, however small the request, and even in the middle of a turn, read every file of items 2 and 3 of lalima/AGENTS.core.md, section 2, in their order, in one message.'"
+          }
+        ]
+      }
+    ]
+  }
+}

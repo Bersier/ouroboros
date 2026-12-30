@@ -230,7 +230,10 @@ The first command makes the link, and is run once, from Ouroboros's root. The se
 
 templates/ holds the files that `ouroboros.Sync init` writes into a new project, which are then the project's own, unlike the shared files, which stay copies of Ouroboros's.
 
-templates/project is the skeleton, which every project receives. templates/scala holds what a Scala project receives besides: build.sbt, with Ouroboros's compiler options, which build.py reads, and project/build.properties, with sbt's version.
+templates/project is the skeleton, which every project receives. A group's own templates are in a folder of its name:
+
+- templates/scala holds build.sbt, with Ouroboros's compiler options, which build.py reads, and project/build.properties, with sbt's version;
+- templates/claude holds .claude/settings.json, Claude Code's settings that the project's clones share. Its hook asks Lalima to read the project's files whenever Lalima's memory has been emptied (AGENTS.core.md §2). hygiene.py refuses a commit without it.
 
 A placeholder is a line of a template that opens with "Placeholder:" and says what a section is to hold, such as the text under each heading of the skeleton's AGENTS.md. The project replaces it at its setup. Where a template changed nothing in a conflict but placeholders, `update` keeps the project's text rather than leave the conflict.
 

@@ -8,7 +8,7 @@ Placeholder: A pointer to README.md's introduction, which states the project, th
 
 ## Reading order
 
-Placeholder: The project's files that Lalima reads after those that AGENTS.core.md §2 names first, in two lists, each in order. Read first: the files that every turn needs whatever its work, such as README.md, or one that states a criterion by which each choice is judged. Then, for the work: the other files, by the work that needs them.
+Placeholder: The project's files that Lalima reads after those that AGENTS.core.md §2 names first, in two lists, in each of which a file comes after those that it takes for granted. Read first: the files that every turn needs whatever its work, such as README.md, or one that states a criterion by which each choice is judged. Then, for the work: the other files, by the work that needs them.
 
 ## Sources of truth
 

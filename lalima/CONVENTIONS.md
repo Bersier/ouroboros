@@ -229,7 +229,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - every reference to a definition of the code, a parameter included, is written `[[name]]`, except the name right after `@param`;
   - a definition, local or not, is described by a docstring, never by a `//` comment beside or above it, so that tools show the description wherever the definition is used. `//` is for a remark on a step inside a body, and for the `todo` markers at the guards;
   - "unconfirmed" marks a guessed derivation.
-- **Docstrings.** Every definition whose body spans more than three lines has a docstring, local definitions included, and so does every class and object, but a definition marked `override`. A docstring has one layout, its marks on lines of their own:
+- **Docstrings.** Every definition whose body spans more than three lines has a docstring, local definitions included, and so does every class and object. Two kinds need none: a definition marked `override`, and a `val` local to a body, which is read only where it stands. A docstring has one layout, its marks on lines of their own:
   - the docstring of a class or a trait says in a sentence what it is, then, after a blank line, gives one line, usually short, for each of its parameters: `@tparam` for a type parameter and `@param` for any other, a private one included. Two kinds of parameters need none, each being a copy of one documented elsewhere:
     - a parameter marked `override`;
     - one that the class or the trait forwards as it is to what it extends, as `A` and `support` in `class Distribution[A](support: Seq[A]) extends Base[A](support)`;
@@ -259,7 +259,7 @@ These rules govern src/main/scala and src/test/scala, and any Scala in the docum
   - a file name with a lower-case initial;
   - no value, field or method whose name starts with a capital;
   - a docstring's marks on lines of their own;
-  - a docstring before every definition whose body spans more than three lines, but those marked `override`;
+  - a docstring before every definition whose body spans more than three lines, but those marked `override` and each `val` local to a body;
   - a line of the docstring for each parameter of a class or a trait, as "Docstrings" requires;
   - no tuple in a signature, of a definition, a class, an enum's case, a field or a type, but one whose every component is a type parameter;
   - no body, a definition's or a case's of a pattern match, of more than 25 logical lines, as "All code", "Length", measures it;

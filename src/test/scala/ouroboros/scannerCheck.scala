@@ -60,6 +60,30 @@ object ScannerCheck:
   )
 
   /**
+    * The body of a method of an object, of four lines.
+    */
+  private val fourLines = Seq("    val p = x + 1", "    val q = p + 1", "    val r = q + 1", "    r + 1")
+
+  /**
+    * The lines of the value that [[head]] declares, its line up to the `=`: a list of the numbers from 1 to [[last]],
+    * each on a line of its own. Its body has [[last]] lines, the closing bracket being no deeper than the value.
+    */
+  private def listed(head: String, last: Int): Seq[String] =
+    val indentation = head.takeWhile(_ == ' ')
+    s"$head = List(" +: (1 to last).map(i => s"$indentation  ${i.toString},") :+ s"$indentation)"
+
+  /**
+    * An object whose values need no docstring: one is short, one has its docstring, one is an override, and one is
+    * local to a body.
+    */
+  private val valuesWithoutNeed =
+    ("object A49 extends T49:" +: listed("  val short", 3))
+      ++ Seq("  /**", "    * The first numbers.", "    */") ++ listed("  @volatile val documented", 4)
+      ++ listed("  override lazy val kept", 4)
+      ++ Seq("  /**", "    * A sum.", "    */", "  def g(x: Int): Int =") ++ listed("    val local", 4)
+      ++ Seq("    local.sum")
+
+  /**
     * A method of 26 logical lines, one over the most a body may hold.
     */
   private val longBody = Seq("object Long:", "  /**", "    * Long.", "    */", "  def f(x: Int): Int =")
@@ -178,13 +202,22 @@ object ScannerCheck:
       "  case One(a: A)",
     ),
     breaking("an undocumented method", "has no docstring")(
-      "object A12:",
-      "  def g(x: Int): Int =",
-      "    val p = x + 1",
-      "    val q = p + 1",
-      "    val r = q + 1",
-      "    r + 1",
+      (Seq("object A12:", "  def g(x: Int): Int =") ++ fourLines)*,
     ),
+    breaking("an undocumented method after annotations on its line", "has no docstring")(
+      (Seq("object A47:", "  @main @targetName(\"h2\") private def h(x: Int): Int =") ++ fourLines)*,
+    ),
+    breaking("an undocumented field", "has no docstring")(
+      ("object A48:" +: listed("  @transient private lazy val sizes: List[Int]", 4))*,
+    ),
+    breaking("an undocumented value at the top level", "has no docstring")(
+      "val names =",
+      "  List(1, 2)",
+      "    .map(_ + 1)",
+      "    .map(_ + 2)",
+      "    .map(_ + 3)",
+    ),
+    allowed("values that need no docstring: short, documented, overriding, local")(valuesWithoutNeed*),
     allowed("an override without a docstring")(
       "trait T17:",
       "  /**",
